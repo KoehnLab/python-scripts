@@ -103,7 +103,8 @@ def merge_into_file(table, args):
         sys.exit(str(e))
 
     # Write to a temporary file first so that a failure cannot destroy the existing storage
-    temporary = "%s.tmp-%d" % (path, os.getpid())
+    # (the suffix is kept as some writers, e.g. for Excel, depend on it)
+    temporary = "%s.tmp-%d%s" % (path, os.getpid(), os.path.splitext(path)[1])
     try:
         write_table(merged, temporary, fmt)
         os.replace(temporary, path)

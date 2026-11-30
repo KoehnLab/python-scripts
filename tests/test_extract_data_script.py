@@ -132,6 +132,14 @@ class TestExtractDataScript(unittest.TestCase):
         self.run_script("-q", DISPERSION, "--merge-into", store)
         self.assertEqual(len(pd.read_json(store)), 5)
 
+    @unittest.skipUnless(importlib.util.find_spec("openpyxl"), "openpyxl is not installed")
+    def test_merge_into_excel(self):
+        store = self.path("store.xlsx")
+        self.assertEqual(self.run_script("-q", MULTI_STEP, "--merge-into", store)[0], 0)
+        self.assertEqual(self.run_script("-q", DISPERSION, "--merge-into", store)[0], 0)
+        self.assertEqual(len(pd.read_excel(store)), 5)
+        self.assertEqual(os.listdir(self.dir), ["store.xlsx"])
+
     def test_invalid_merge_requests(self):
         for args in (
             ["--merge-into", self.path("s.csv"), "-o", self.path("o.csv")],
