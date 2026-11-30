@@ -13,6 +13,8 @@ from typing import Optional
 
 import lxml.etree as etree
 
+from .molpro_output import find_output_file, normalize_program, parse_molpro_output
+
 MOLPRO_NS = "http://www.molpro.net/schema/molpro-output"
 CML_NS = "http://www.xml-cml.org/schema"
 
@@ -52,6 +54,8 @@ class Record:
     # "<Type>: <message>" for all <error> elements of the step
     messages: tuple = ()
     errored: bool = False
+    # Total charge of the step, None if unknown (see _ChargeTracker)
+    charge: Optional[int] = None
     # Filled in by name_molecules()
     molecule: Optional[str] = None
     formula: Optional[str] = None
@@ -162,6 +166,149 @@ def _elements_of_step(step) -> tuple:
     return tuple(a.get("elementType") for a in atoms)
 
 
+def _charge_from_orbitals(step) -> Optional[int]:
+    """Total charge according to the orbitals that the step wrote to the XML file (many steps don't write any).
+
+    The reported formalCharge is the nuclear charge minus the number of electrons "state_nelec" of the orbital set. The latter
+    only counts the active electrons for e.g. CASSCF, hence the total number of electrons is taken from the occupations.
+    """
+    charges: set = set()
+    for molecule in step.findall(_q("molecule")):
+        cml_molecule = molecule.find(_q("molecule", CML_NS))
+        formal_charge = None if cml_molecule is None else cml_molecule.get("formalCharge")
+        if formal_charge is None:
+            continue
+        for orbitals in molecule.findall(_q("orbitals")):
+            state_electrons = orbitals.get("state_nelec")
+            occupations = [orbital.get("occupation") for orbital in orbitals.findall(_q("orbital"))]
+            # Separate sets of alpha and beta orbitals are not supported
+            if orbitals.get("spin") in ("alpha", "beta") or state_electrons is None or not occupations or None in occupations:
+                return None
+            charge = int(formal_charge) + int(state_electrons) - sum(float(o) for o in occupations)
+            if abs(charge - round(charge)) > 0.01:
+                return None
+            charges.add(round(charge))
+    return charges.pop() if len(charges) == 1 else None
+
+
+# Statements of the input that specify the number of electrons, or the charge
+_ELECTRONS_SPEC_REGEX = re.compile(r"\bnelec\s*=|\bwf\s*,\s*(?!sym\b|spin\b|charge\b)[^,;}\s]", re.IGNORECASE)
+_CHARGE_SPEC_REGEX = re.compile(r"\bcharge\s*=", re.IGNORECASE)
+# Commands that compute reference wavefunctions (HF, KS, MCSCF)
+_REFERENCE_REGEX = re.compile(
+    r"(?<![\w\-/.=])(?:l?df-)?(?:[ru]?(?:hf|ks)|multi|mcscf|casscf|casci)(?:-scf)?(?![\w\-/.=])", re.IGNORECASE
+)
+
+
+def _has_constant_charge(input_text: Optional[str]) -> bool:
+    """Whether the input rules out that the charge changes in the course of the job.
+
+    This is the case if it does not specify numbers of electrons (the charge would change along with the molecule) and all
+    specifications of the charge precede the first calculation of a reference wavefunction.
+    """
+    if input_text is None:
+        return False
+    text = "\n".join(line.split("!", 1)[0] for line in input_text.splitlines())
+    if _ELECTRONS_SPEC_REGEX.search(text):
+        return False
+    specifications = [match.start() for match in _CHARGE_SPEC_REGEX.finditer(text)]
+    if not specifications:
+        return True
+    reference = _REFERENCE_REGEX.search(text)
+    return reference is not None and max(specifications) < reference.start()
+
+
+def _align(commands: list, programs: list) -> dict:
+    """Assigns output segments to job steps: maps indices of commands to indices of programs.
+
+    Both are lists of normalized names in the order of execution. The result is a longest common subsequence, such that a step
+    without segment (e.g. because it failed) does not take the one of a later step. If several steps could get a segment, the
+    first one does.
+    """
+    # length[i][j]: length of the longest common subsequence of commands[i:] and programs[j:]
+    length = [[0] * (len(programs) + 1) for _ in range(len(commands) + 1)]
+    for i in reversed(range(len(commands))):
+        for j in reversed(range(len(programs))):
+            if commands[i] == programs[j]:
+                length[i][j] = length[i + 1][j + 1] + 1
+            else:
+                length[i][j] = max(length[i + 1][j], length[i][j + 1])
+
+    assigned: dict = {}
+    i = j = 0
+    while i < len(commands) and j < len(programs):
+        if commands[i] == programs[j]:
+            assigned[i] = j
+            i += 1
+            j += 1
+        elif length[i + 1][j] > length[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return assigned
+
+
+class _ChargeTracker:
+    """Determines the charges of the job steps, which have to be passed to charge_of() in the order of execution.
+
+    The commands of all steps that are not nested in other steps have to be known in advance, in order to find their parts of
+    the output.
+
+    The charge of a step is taken from the XML file or else from the output file. If neither tells it, the step inherits the
+    charge of the preceding one, unless the CHARGE variable was set in between. Without output file, such a change would go
+    unnoticed. Therefore, steps then only inherit the charge if the input shows that it is the same for the whole job.
+    """
+
+    def __init__(self, segments: list, commands: list):
+        self.segments = segments
+        self.assigned = _align([normalize_program(c) for c in commands], [s.program for s in segments])
+        # Number of non-nested steps seen so far and of output segments applied so far
+        self.step = 0
+        self.position = 0
+        self.current: Optional[int] = None
+        self.may_inherit = False
+
+    def start_job(self, input_text: Optional[str]) -> None:
+        self.current = None
+        self.may_inherit = _has_constant_charge(input_text)
+
+    def _consume_output(self):
+        """Returns the output segment of the next step, if there is one, and applies everything up to it to the current charge"""
+        index = self.assigned.get(self.step)
+        self.step += 1
+        if index is None:
+            return None
+        for segment in self.segments[self.position : index + 1]:
+            if segment.charge_setting is not None:
+                self.current = segment.charge_setting
+            if segment.ambiguous:
+                self.current = None
+            elif segment.charge is not None:
+                self.current = segment.charge
+        self.position = index + 1
+        return self.segments[index]
+
+    def charge_of(self, nested: bool, xml_charge: Optional[int]) -> tuple:
+        """Returns (charge or None, description of a contradiction between the sources or None)"""
+        # Nested steps (e.g. of geometry optimizations) have no output of their own
+        segment = None if nested else self._consume_output()
+        output_charge = None if segment is None else segment.charge
+
+        conflict = None
+        if xml_charge is not None and output_charge is not None and xml_charge != output_charge:
+            conflict = "The charge is %d according to the XML file but %d according to the output file; using the former" % (
+                xml_charge,
+                output_charge,
+            )
+        if xml_charge is not None:
+            self.current = xml_charge
+            return xml_charge, conflict
+        covered_by_output = segment is not None or (nested and bool(self.segments))
+        if output_charge is None and not covered_by_output and not self.may_inherit:
+            return None, conflict
+        return self.current, conflict
+
+
 def parse_molpro_xml(path: str) -> ParseResult:
     """Parses the given Molpro XML file. Never raises for malformed content, but reports it in ParseResult.problems."""
     result = ParseResult(path=path)
@@ -170,6 +317,15 @@ def parse_molpro_xml(path: str) -> ParseResult:
     except (etree.XMLSyntaxError, OSError) as e:
         result.problems.append("Invalid XML: %s" % e)
         return result
+
+    output_file = find_output_file(path)
+    commands = [
+        step.get("command", "")
+        for job in tree.getroot().iter(_q("job"))
+        for step, parent_command, _ in _step_elements(job)
+        if parent_command is None
+    ]
+    charges = _ChargeTracker(parse_molpro_output(output_file) if output_file else [], commands)
 
     step_index = 0
     for job_index, job in enumerate(tree.getroot().iter(_q("job"))):
@@ -186,6 +342,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
         if input_text is not None:
             result.inputs[job_index] = input_text
 
+        charges.start_job(input_text)
         basis_set = None
         functional = None
         elements: tuple = ()
@@ -206,6 +363,10 @@ def parse_molpro_xml(path: str) -> ParseResult:
             errored = any(m.startswith("Error") for m in messages)
             for message in messages:
                 result.problems.append("Step %d (%s): %s" % (step_index, command, message))
+
+            charge, conflict = charges.charge_of(parent_command is not None, _charge_from_orbitals(step))
+            if conflict:
+                result.problems.append("Step %d (%s): %s" % (step_index, command, conflict))
 
             for prop in step.findall(_q("property")):
                 raw_value = prop.get("value", "")
@@ -232,6 +393,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
                         messages=messages,
                         errored=errored,
                         date=job_date,
+                        charge=charge,
                     )
                 )
             step_index += 1

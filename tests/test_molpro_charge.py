@@ -6,6 +6,7 @@ import unittest
 from typing import Optional
 
 from koehnlab.io.molpro_output import find_output_file, normalize_program, parse_molpro_output
+from koehnlab.io.molpro_xml import parse_molpro_xml
 
 BANNER = " ***  PROGRAM SYSTEM MOLPRO  ***\n"
 
@@ -25,6 +26,18 @@ def scf(electrons: int, program: str = "DF-RHF") -> str:
     return section(program, "NELEC=   %d   SYM=1   MS2= 0" % electrons, header="Restricted Hartree-Fock")
 
 
+def orbitals(formal_charge: int, state_electrons: int, occupations, spin: str = "closed") -> str:
+    """The orbital dump of a job step as written to the XML file"""
+    return (
+        '<molecule><cml:molecule formalCharge="%d"/><orbitals spin="%s" state_nelec="%d">%s</orbitals></molecule>'
+        % (formal_charge, spin, state_electrons, "".join('<orbital occupation="%s"/>' % o for o in occupations))
+    )
+
+
+def jobstep(command: str, content: str = "", nested: str = "") -> str:
+    return '<jobstep command="%s"><property name="Energy" principal="true" value="-1.0"/>%s%s</jobstep>' % (command, content, nested)
+
+
 class ChargeTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -35,6 +48,22 @@ class ChargeTestCase(unittest.TestCase):
         with open(path, "w") as f:
             f.write(content)
         return path
+
+    def parse(self, steps, output: Optional[str] = None, input_text: Optional[str] = "hf"):
+        input_element = ""
+        if input_text is not None:
+            input_element = "<input>%s</input>" % "".join("<p>%s</p>" % line for line in input_text.splitlines())
+        xml = self.write(
+            "calc.1-2.xml",
+            '<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema"><job>%s%s</job>'
+            "</molpro>" % ("".join(steps), input_element),
+        )
+        if output is not None:
+            self.write("calc.1-2.out", BANNER + output)
+        return parse_molpro_xml(xml)
+
+    def charges(self, *args, **kwargs) -> list:
+        return [r.charge for r in self.parse(*args, **kwargs).records]
 
 
 class TestOutputParser(ChargeTestCase):
@@ -120,6 +149,114 @@ class TestOutputParser(ChargeTestCase):
         self.assertIsNone(find_output_file(xml))
         out = self.write("calc.1-2.out", "")
         self.assertEqual(find_output_file(xml), out)
+
+
+class TestChargesFromXml(ChargeTestCase):
+    def test_scf(self):
+        self.assertEqual(self.charges([jobstep("RHF-SCF", orbitals(1, 3, [2.0, 1.0]))]), [1])
+
+    def test_formal_charge_of_casscf_is_corrected(self):
+        # formalCharge only considers the 2 active electrons; the natural orbitals contain all 44
+        step = jobstep("CASSCF", orbitals(42, 2, [2.0] * 21 + [1.000001, 0.999999]))
+        self.assertEqual(self.charges([step]), [0])
+
+    def test_unusable_orbitals(self):
+        self.assertEqual(self.charges([jobstep("RHF-SCF", orbitals(1, 3, [2.0, 0.4]))]), [None])
+        self.assertEqual(self.charges([jobstep("UHF-SCF", orbitals(1, 3, [1.0, 1.0], spin="alpha"))]), [None])
+
+    def test_nothing_known(self):
+        self.assertEqual(self.charges([jobstep("RHF-SCF")]), [None])
+
+    def test_inherited_without_output(self):
+        steps = [jobstep("DF-RHF-SCF", orbitals(1, 3, [2.0, 1.0])), jobstep("DF-CMRCC")]
+        for input_text in ("hf", "charge=1\n{df-rhf; wf,,sym=1,spin=1}\ndf-cmrcc", "set,charge=1\n{df-rhf}\n! nelec=3"):
+            self.assertEqual(self.charges(steps, input_text=input_text), [1, 1], input_text)
+
+    def test_not_inherited_if_the_input_may_change_the_charge(self):
+        steps = [jobstep("DF-RHF-SCF", orbitals(1, 3, [2.0, 1.0])), jobstep("DF-CMRCC")]
+        for input_text in (
+            "{df-rhf}\ncharge=1\ndf-cmrcc",
+            "{df-rhf}\nset,charge=1\ndf-cmrcc",
+            "{df-rhf}\n{df-cmrcc; wf,15,1,1}",
+            "{df-rhf}\n{df-cmrcc; wf,charge=1}",
+            "charge=1\nccsd\ncharge=0",
+            # With a fixed number of electrons, the charge changes along with the molecule
+            "wf,3,1,1\nhf",
+            "set,nelec=3\nhf",
+            None,
+        ):
+            self.assertEqual(self.charges(steps, input_text=input_text), [1, None], input_text)
+
+
+class TestChargesFromOutput(ChargeTestCase):
+    def test_charge_changes_within_the_job(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("DF-CMRCC"), jobstep("DF-RHF-SCF"), jobstep("DF-CMRCC")]
+        output = integrals(10) + scf(10) + section("DF-CMRCC", "Number of electrons:  10")
+        output += scf(9) + section("DF-CMRCC", "Number of electrons:  9")
+        self.assertEqual(self.charges(steps, output), [0, 0, 1, 1])
+
+    def test_inherited_by_subsequent_programs(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("CI"), jobstep("CI")]
+        output = integrals(10) + scf(9) + section("CI") + section("CI")
+        self.assertEqual(self.charges(steps, output, input_text="hf\nwf,9\nci\nci"), [1, 1, 1])
+
+    def test_change_of_the_charge_variable(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("CI")]
+        output = integrals(10) + scf(10) + " SETTING CHARGE         =   -1.00000000\n" + section("CI")
+        self.assertEqual(self.charges(steps, output), [0, -1])
+
+    def test_charge_variable_without_electron_count(self):
+        output = " CHARGE          =       1.00000000\n" + section("CI")
+        self.assertEqual(self.charges([jobstep("CI")], output), [1])
+
+    def test_ambiguous_charge_is_not_inherited(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("CMRCC"), jobstep("CI")]
+        output = integrals(10) + scf(10)
+        output += section("CMRCC", "Number of electrons:  10", "Number of electrons:  9") + section("CI")
+        self.assertEqual(self.charges(steps, output), [0, None, None])
+
+    def test_nested_steps_inherit(self):
+        nested = jobstep("DF-RHF-SCF")
+        steps = [jobstep("DF-RHF-SCF"), jobstep("OPTG", nested=nested), jobstep("DF-RHF-SCF")]
+        output = integrals(10) + scf(9) + section("OPTG") + scf(8)
+        # The step after the optimization still finds its own output
+        self.assertEqual(self.charges(steps, output, input_text="hf\noptg\ncharge=2\nhf"), [1, 1, 1, 2])
+
+    def test_step_without_output(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("DF-CMRCC")]
+        output = integrals(10) + scf(9)
+        self.assertEqual(self.charges(steps, output), [1, 1])
+        self.assertEqual(self.charges(steps, output, input_text="hf\ncharge=0\nci"), [1, None])
+
+    def test_step_without_output_does_not_take_that_of_a_later_one(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("CI"), jobstep("DF-RHF-SCF")]
+        output = integrals(10) + section("CI") + " SETTING CHARGE         =   1.00000000\n" + scf(9)
+        # The first step lacks its timing summary. The only one of its kind belongs to the last step
+        self.assertEqual(self.charges(steps, output, input_text="hf\nci\ncharge=1\nhf"), [None, None, 1])
+
+    def test_missing_output_of_the_last_step(self):
+        steps = [jobstep("DF-RHF-SCF"), jobstep("DF-RHF-SCF")]
+        output = integrals(10) + scf(9)
+        self.assertEqual(self.charges(steps, output, input_text="hf\ncharge=0\nhf"), [1, None])
+
+    def test_unrelated_output_file(self):
+        steps = [jobstep("DF-RHF-SCF")]
+        self.assertEqual(self.charges(steps, "nothing of interest\n"), [None])
+
+    def test_xml_takes_precedence_and_contradictions_are_reported(self):
+        result = self.parse([jobstep("DF-RHF-SCF", orbitals(1, 3, [2.0, 1.0]))], integrals(10) + scf(10))
+        self.assertEqual([r.charge for r in result.records], [1])
+        self.assertEqual(len(result.problems), 1)
+        self.assertIn("according to the output file", result.problems[0])
+
+    def test_jobs_do_not_inherit_from_each_other(self):
+        xml = self.write(
+            "calc.1-2.xml",
+            '<molpro xmlns="http://www.molpro.net/schema/molpro-output"><job>%s<input><p>hf</p></input></job>'
+            "<job>%s<input><p>ci</p></input></job></molpro>" % (jobstep("DF-RHF-SCF"), jobstep("CI")),
+        )
+        self.write("calc.1-2.out", BANNER + integrals(10) + scf(9) + section("CI"))
+        self.assertEqual([r.charge for r in parse_molpro_xml(xml).records], [1, None])
 
 
 if __name__ == "__main__":
