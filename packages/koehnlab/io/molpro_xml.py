@@ -436,13 +436,21 @@ def xyz_names_from_input(input_text: str) -> list:
     return names
 
 
+def charge_suffix(charge: Optional[int]) -> str:
+    """Suffix of a molecular formula: "" for neutral or unknown, else "+", "-", "2+", "2-", ..."""
+    if not charge:
+        return ""
+    sign = "+" if charge > 0 else "-"
+    return sign if abs(charge) == 1 else "%d%s" % (abs(charge), sign)
+
+
 def name_molecules(result: ParseResult) -> None:
     """Sets Record.molecule and Record.molecular_formula for all records of the parse result (in place).
 
-    The molecular formula is the Hill formula of the geometry (e.g. 'C3H5').
+    The molecular formula is the Hill formula of the geometry followed by the charge, if there is one (e.g. 'C3H5+').
 
     The molecule name is the name of the XYZ file given in the input via geometry=<file>.xyz. If the input references several
-    files, they are assigned to the distinct formulas in the order in which these occur in the job steps,
+    files, they are assigned to the distinct formulas (disregarding charges) in the order in which these occur in the job steps,
     provided that the numbers match. Otherwise this would be ambiguous and, as without any XYZ file, the name is None.
     """
     for job_index in sorted({r.job_index for r in result.records}):
@@ -458,5 +466,5 @@ def name_molecules(result: ParseResult) -> None:
         single_xyz = xyz_names[0] if len(xyz_names) == 1 and not distinct else None
 
         for record, formula in zip(job_records, formulas):
-            record.molecular_formula = formula
+            record.molecular_formula = None if formula is None else formula + charge_suffix(record.charge)
             record.molecule = single_xyz if formula is None else by_formula.get(formula)

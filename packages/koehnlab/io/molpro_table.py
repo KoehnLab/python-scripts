@@ -15,12 +15,13 @@ from .molpro_extract import ExtractionSpec, select_records
 from .molpro_xml import Record, find_xml_files, name_molecules, parse_molpro_xml
 
 COLUMNS = (
-    "molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "multiplicity",
-    "symmetry", "state", "value", "unit", "principal", "messages", "date", "source_path", "job_index", "step_index",
+    "molecule", "molecular_formula", "charge", "label", "basis_set", "functional", "command", "property", "method",
+    "multiplicity", "symmetry", "state", "value", "unit", "principal", "messages", "date", "source_path", "job_index",
+    "step_index",
 )
 
 _CATEGORICAL = ("molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "unit")
-_NULLABLE_INT = ("multiplicity", "symmetry", "state", "job_index", "step_index")
+_NULLABLE_INT = ("charge", "multiplicity", "symmetry", "state", "job_index", "step_index")
 
 
 def _numeric(column) -> pd.Series:
@@ -45,7 +46,7 @@ def to_dataframe(records: Iterable[Record]) -> pd.DataFrame:
     """Converts the records into a DataFrame with the columns given by COLUMNS and well-defined dtypes"""
     rows = [
         {
-            "molecule": r.molecule, "molecular_formula": r.molecular_formula, "label": r.label,
+            "molecule": r.molecule, "molecular_formula": r.molecular_formula, "charge": r.charge, "label": r.label,
             "basis_set": r.basis_set, "functional": r.functional,
             "command": r.command, "property": r.property, "method": r.method, "multiplicity": r.multiplicity,
             "symmetry": r.symmetry, "state": r.state, "value": r.value, "unit": unit_of(r.property),
@@ -80,16 +81,21 @@ def extract_table(paths: Iterable[str], spec: ExtractionSpec = ExtractionSpec())
         for xml_file in find_xml_files(path):
             result = parse_molpro_xml(xml_file)
             name_molecules(result)
-            records.extend(select_records(result, spec))
+            selected = select_records(result, spec)
+            records.extend(selected)
             problems.extend((xml_file, problem) for problem in result.problems)
+            unknown = sorted({r.step_index for r in selected if r.charge is None})
+            if unknown:
+                steps = ", ".join(str(i) for i in unknown)
+                problems.append((xml_file, "The charge could not be determined for the results of step(s) %s" % steps))
     return Extraction(table=to_dataframe(records), problems=problems)
 
 
 # Columns that identify a result. Deliberately excludes the origin (source_path, job_index, step_index, date), so that
 # several runs of the same calculation are recognized as the same result.
 KEY_COLUMNS = (
-    "molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "multiplicity",
-    "symmetry", "state",
+    "molecule", "molecular_formula", "charge", "label", "basis_set", "functional", "command", "property", "method",
+    "multiplicity", "symmetry", "state",
 )
 
 CONFLICT_POLICIES = ("error", "newer", "keep-existing", "replace", "keep-both")

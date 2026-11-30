@@ -6,7 +6,8 @@ import unittest
 
 from koehnlab.io.molpro_extract import ExtractionSpec, select_records
 from koehnlab.io.molpro_xml import (
-    parse_molpro_xml, find_xml_files, find_input_file, hill_formula, xyz_names_from_input, name_molecules, ParseResult, Record
+    parse_molpro_xml, find_xml_files, find_input_file, hill_formula, xyz_names_from_input, charge_suffix, name_molecules, ParseResult,
+    Record
 )
 
 script_dir: str = os.path.dirname(os.path.realpath(__file__))
@@ -92,11 +93,11 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual(find_xml_files(found[2]), [found[2]])
 
 
-def _record(job_index=0, elements=()):
+def _record(job_index=0, elements=(), charge=None):
     return Record(
         source_path="x", job_index=job_index, step_index=0, command="C", commandset=None, parent_command=None,
         last_nested=False, property="Energy", method=None, value=1.0, raw_value="1.0", principal=True, state=None,
-        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements,
+        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
     )
 
 
@@ -113,6 +114,18 @@ class TestMoleculeNaming(unittest.TestCase):
         self.assertEqual(xyz_names_from_input("geom=a.xyz\nhf\ngeometry=b.xyz\ngeometry=a.xyz"), ["a", "b"])
         # Inline geometries and other formats do not give a name
         self.assertEqual(xyz_names_from_input("geometry={O;H,O,1.0}\ngeometry=foo.zmat"), [])
+
+    def test_charge_suffix(self):
+        self.assertEqual([charge_suffix(c) for c in (None, 0, 1, -1, 2, -2, 12)], ["", "", "+", "-", "2+", "2-", "12+"])
+
+    def test_formula_carries_the_charge(self):
+        water = ("O", "H", "H")
+        records = [_record(elements=water, charge=c) for c in (0, 1, -2, None)]
+        result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records)
+        name_molecules(result)
+        self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O+", "H2O2-", "H2O"])
+        # The charge does not matter for the assignment of the name
+        self.assertEqual({r.molecule for r in records}, {"water"})
 
     def test_xyz_name_is_preferred(self):
         result = parse_molpro_xml(os.path.join(data_dir, "multi_step.xml"))

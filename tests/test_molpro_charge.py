@@ -6,6 +6,7 @@ import unittest
 from typing import Optional
 
 from koehnlab.io.molpro_output import find_output_file, normalize_program, parse_molpro_output
+from koehnlab.io.molpro_table import extract_table
 from koehnlab.io.molpro_xml import parse_molpro_xml
 
 BANNER = " ***  PROGRAM SYSTEM MOLPRO  ***\n"
@@ -257,6 +258,14 @@ class TestChargesFromOutput(ChargeTestCase):
         )
         self.write("calc.1-2.out", BANNER + integrals(10) + scf(9) + section("CI"))
         self.assertEqual([r.charge for r in parse_molpro_xml(xml).records], [1, None])
+
+    def test_table(self):
+        geometry = '<cml:molecule><cml:atomArray><cml:atom elementType="O"/><cml:atom elementType="H"/></cml:atomArray></cml:molecule>'
+        self.parse([jobstep("DF-RHF-SCF", geometry)], integrals(9) + scf(10), input_text="geometry=oh.xyz\ncharge=-1\nhf")
+        extraction = extract_table([self.tmp.name])
+        row = extraction.table.iloc[0]
+        self.assertEqual((row["molecule"], row["molecular_formula"], row["charge"]), ("oh", "HO-", -1))
+        self.assertEqual(extraction.problems, [])
 
 
 if __name__ == "__main__":
