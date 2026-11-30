@@ -9,7 +9,7 @@ from koehnlab.io.molpro_table import CONFLICT_POLICIES, KEY_COLUMNS, MergeConfli
 from koehnlab.io.molpro_xml import Record
 
 
-def record(value, state=1, molecule="a", basis_set="vdz", source="run1.xml", date: Optional[str] = "2026-01-01T00:00:00+00:00", **kwargs):
+def record(value, state=1, molecule: Optional[str] = "a", basis_set="vdz", source="run1.xml", date: Optional[str] = "2026-01-01T00:00:00+00:00", **kwargs):
     fields: dict[str, Any] = dict(
         source_path=source, job_index=0, step_index=0, command="CMRCC", commandset=None, parent_command=None,
         last_nested=False, property="Exc. energy", method="LR-MRCC2", value=value, raw_value=str(value), principal=True,
@@ -100,6 +100,17 @@ class TestMerge(unittest.TestCase):
         old = table(record(1.0)).drop(columns=["label"])
         self.assertEqual(self.values(merge_tables(old, table(record(1.0, source="r2.xml")))), [1.0])
 
+    def test_charge_and_formula_distinguish_results(self):
+        neutral = record(1.0, molecule=None, molecular_formula="H2O", charge=0)
+        cation = record(2.0, molecule=None, molecular_formula="H2O+", charge=1, source="r2.xml")
+        other = record(3.0, molecule=None, molecular_formula="CO2", charge=0, source="r3.xml")
+        self.assertEqual(self.values(merge_tables(table(neutral), table(cation, other))), [1.0, 2.0, 3.0])
+        # An unknown charge is not the same as neutral
+        unknown = record(4.0, molecule=None, molecular_formula="H2O", source="r4.xml")
+        self.assertEqual(len(merge_tables(table(neutral), table(unknown))), 2)
+        with self.assertRaises(MergeConflictError):
+            merge_tables(table(neutral), table(record(5.0, molecule=None, molecular_formula="H2O", charge=0)))
+
     def test_source_does_not_matter_but_basis_set_does(self):
         merged = merge_tables(table(record(1.0)), table(record(2.0, basis_set="vtz")))
         self.assertEqual(len(merged), 2)
@@ -134,7 +145,13 @@ class TestConform(unittest.TestCase):
         self.assertEqual(conformed["value"].dtype, "float64")
         self.assertEqual(conformed["messages"].iloc[0], "")
         self.assertEqual(conformed["date"].iloc[0], pd.Timestamp("2026-01-01", tz="UTC"))
-        self.assertEqual(list(conformed.columns)[:2], ["molecule", "formula"])
+        self.assertEqual(list(conformed.columns)[:3], ["molecule", "molecular_formula", "charge"])
+        self.assertEqual(conformed["charge"].dtype, "Int64")
+
+    def test_formula_column_is_renamed(self):
+        conformed = conform_table(pd.DataFrame({"molecule": ["a"], "formula": ["H2O"]}))
+        self.assertEqual(list(conformed["molecular_formula"]), ["H2O"])
+        self.assertNotIn("formula", conformed.columns)
 
     def test_additional_columns_are_kept(self):
         frame = table(record(1.0)).assign(comment="x")

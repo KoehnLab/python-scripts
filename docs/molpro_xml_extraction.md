@@ -18,11 +18,9 @@ extract_data.py path/to/calculations -p "Exc. energy" --pivot basis_set
 
 Example output:
 ```
-molecule basis_set  command     property   method symmetry state value unit
-      ch   cc-pVDZ   DF-RHF       Energy      RHF        1     1 -38.0  E_h
-      ch   cc-pVDZ DF-CMRCC Total energy    MRCC2        1     1 -38.5  E_h
-      ch   cc-pVDZ DF-CMRCC  Exc. energy LR-MRCC2        2     1  0.25  E_h
-   water DEF2-TZVP   DF-RKS       Energy   RKS+D4        1     1 -76.4  E_h
+molecule molecular_formula charge basis_set  command     property method symmetry state       value unit
+    C4H6             C4H6+      1 DEF2-TZVPP   DF-RHF       Energy    RHF        4     1 -154.690521  E_h
+    C4H6             C4H6+      1 DEF2-TZVPP DF-CMRCC Total energy  MRCC2        4     1 -155.301623  E_h
 ```
 
 Warnings and errors that Molpro wrote to the XML files, as well as files that could not be read, are listed on stderr (silence with `-q`).
@@ -33,9 +31,10 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 
 | Column | Meaning |
 |---|---|
-| `molecule` | Name of the XYZ file given via `geometry=<name>.xyz` in the input. Otherwise the Hill formula of the geometry (e.g. `C3H5`), otherwise the name of the XML file without the run suffix |
+| `molecule` | Name of the XYZ file given via `geometry=<name>.xyz` in the input. Empty if there is no such name |
+| `molecular_formula` | Molecular (sum) formula of the geometry in Hill order, followed by the charge if there is one: `C3H5`, `C4H6+`, `Cl4Rh-`, `C6H62+` (charge 2+ of C6H6). Empty if the file contains no geometry |
+| `charge` | Total charge, see "Charges" below. Empty if unknown, in which case the formula has no suffix |
 | `label` | Optional text that tells apart calculations of the same molecule and basis set, see "Labels" below. Empty by default |
-| `formula` | Hill formula, if the file contains the geometry (only reported by steps that write it, e.g. SCF) |
 | `basis_set`, `functional` | From the `<summary>` of the job step; steps without a summary inherit the value of earlier steps |
 | `command` | Molpro command of the job step. A trailing `-SCF` is dropped (`DF-RHF-SCF` -> `DF-RHF`) unless the input uses the long name |
 | `property`, `method` | Name and method of the property, e.g. `Exc. energy` / `LR-MRCC2`. For energies of calculations with a dispersion correction the method gets a suffix, e.g. `RKS+D4` |
@@ -49,6 +48,21 @@ If an XML file does not contain the input, the input file next to it is used ins
 
 Several molecules or basis sets in a single calculation are supported: the context is tracked per job step, and several `geometry=` entries in
 the input are assigned to the geometries in the order they occur.
+
+## Charges
+
+The charge can differ between the job steps of one calculation. As the XML file only reports it for few steps, **keep the Molpro output file
+next to the XML file**, with the same base name and the suffix `.out`. The sources are, in this order:
+
+1. The orbitals that a job step wrote to the XML file.
+2. The output file: the nuclear charge minus the number of electrons that the program prints. The nuclear charge reported by Molpro already
+   excludes the electrons replaced by effective core potentials (ECPs).
+3. Otherwise a program inherits the charge of the preceding one, unless the `CHARGE` variable was set in between.
+
+Without output file, a change of the charge would go unnoticed. Steps then only inherit a charge if the input specifies no numbers of electrons
+(`nelec=` or in a `wf` card) and all `charge=` settings precede the first HF, KS or MCSCF command. Settings in included files are not detected.
+The input is never used to determine the value of the charge,
+and calculations are not assumed to be neutral. Results with unknown charge are reported on stderr.
 
 ## Choosing what to extract
 
@@ -70,8 +84,16 @@ Results can be collected over time in a storage file instead of re-extracting ev
 extract_data.py path/to/new_calculations --merge-into results.csv
 ```
 
-A result is identified by `molecule`, `label`, `basis_set`, `functional`, `command`, `property`, `method`, `multiplicity`, `symmetry` and
-`state`. The file it came from does not matter, so several runs of the same calculation count as the same result.
+A result is identified by `molecule`, `molecular_formula`, `charge`, `label`, `basis_set`, `functional`, `command`, `property`, `method`,
+`multiplicity`, `symmetry` and `state`. The file it came from does not matter, so several runs of the same calculation count as the same
+result. Without a molecule name, calculations on e.g. isomers (same formula and charge) are only told apart if one of the other columns
+differs. If they agree in all of them, they conflict (or are merged into one if the values are equal as well); use labels to keep them apart.
+
+**Caution:** a file that contains no geometry and whose input names no XYZ file gives results with neither molecule name nor formula. Entirely
+unrelated calculations then count as the same result, such that e.g. `--on-conflict newer` drops all but one of them. Label such results.
+
+Tables written by earlier versions can still be read (the column `formula` is renamed), but their results lack the charge and may have a
+formula as molecule name. They are therefore not recognized as identical to new results, so it is best to extract them again.
 
 - Results that already exist with the same value are not added again. Running the same command twice therefore changes nothing.
 - Results with the same identity but a different value are a **conflict**. By default the script aborts with a list of the conflicts and does
@@ -133,6 +155,7 @@ write_table(merge_tables(stored, table, on_conflict="newer"), "results.csv")
 | Module | Purpose |
 |---|---|
 | `molpro_xml` | Parser. Returns plain `Record` objects, no pandas needed. Also names molecules |
+| `molpro_output` | Charges from the text output (`.out`), used by the parser |
 | `molpro_extract` | `ExtractionSpec` and `select_records`: which results to keep and how to normalize them |
 | `molpro_table` | `to_dataframe` / `extract_table`: builds the DataFrame |
 | `molpro_table` also | `merge_tables(existing, new, on_conflict)` merges two tables as described above; `conform_table` restores the column types of a table read from a file |

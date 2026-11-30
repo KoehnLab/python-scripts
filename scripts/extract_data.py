@@ -11,10 +11,13 @@ from koehnlab.io.molpro_table import CONFLICT_POLICIES, conform_table, extract_t
 from koehnlab.io.tabular_output import available_formats, format_for_path, read_table, readable_formats, write_table
 
 DEFAULT_COLUMNS = [
-    "molecule", "label", "basis_set", "functional", "command", "property", "method", "multiplicity", "symmetry", "state",
-    "value", "unit", "source_path",
+    "molecule", "molecular_formula", "charge", "label", "basis_set", "functional", "command", "property", "method",
+    "multiplicity", "symmetry", "state", "value", "unit", "source_path",
 ]
-PIVOT_INDEX = ["molecule", "label", "functional", "command", "property", "method", "multiplicity", "symmetry", "state"]
+PIVOT_INDEX = [
+    "molecule", "molecular_formula", "charge", "label", "functional", "command", "property", "method", "multiplicity",
+    "symmetry", "state",
+]
 
 
 def parse_arguments(argv=None):
@@ -69,7 +72,8 @@ def parse_arguments(argv=None):
         "-m", "--merge-into", metavar="FILE",
         help="Merge the results into this table (created if it does not exist) and write it back. The format is inferred from "
         "the suffix unless --format is given and has to be one that can be read back (not 'table' or 'markdown'). Results are "
-        "identified by molecule, basis set, functional, command, property, method, multiplicity, symmetry and state. "
+        "identified by molecule, molecular formula, charge, label, basis set, functional, command, property, method, "
+        "multiplicity, symmetry and state. "
         "Cannot be combined with -o, --pivot or column selection.",
     )
     parser.add_argument(
@@ -103,7 +107,8 @@ def merge_into_file(table, args):
         sys.exit(str(e))
 
     # Write to a temporary file first so that a failure cannot destroy the existing storage
-    temporary = "%s.tmp-%d" % (path, os.getpid())
+    # (the suffix is kept as some writers, e.g. for Excel, depend on it)
+    temporary = "%s.tmp-%d%s" % (path, os.getpid(), os.path.splitext(path)[1])
     try:
         write_table(merged, temporary, fmt)
         os.replace(temporary, path)

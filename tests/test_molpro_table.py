@@ -48,6 +48,18 @@ class TestMolproTable(unittest.TestCase):
         self.assertEqual(set(dates[self.table["molecule"] == "ch"]), {pd.Timestamp("2026-11-19T13:07:21", tz="UTC")})
         self.assertTrue(all(pd.isna(d) for d in dates[self.table["molecule"] == "water"]))
 
+    def test_charge_and_formula_columns(self):
+        self.assertEqual(self.table["charge"].dtype, "Int64")
+        self.assertEqual(self.table["molecular_formula"].dtype, "category")
+        self.assertEqual(set(self.table["molecular_formula"]), {"CH", "H2O"})
+        # The test data does not tell the charges
+        self.assertTrue(self.table["charge"].isna().all())
+
+    def test_unknown_charges_are_reported(self):
+        problems = {os.path.basename(path): text for path, text in self.extraction.problems if "charge" in text}
+        self.assertEqual(set(problems), {"multi_step.xml", "dft_dispersion.xml"})
+        self.assertIn("step(s) 0, 1, 4", problems["multi_step.xml"])
+
     def test_label_column(self):
         self.assertTrue(self.table["label"].isna().all())
         table = extract_table([data_dir], ExtractionSpec(label="CAS(1,1)")).table

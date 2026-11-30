@@ -6,7 +6,8 @@ import unittest
 
 from koehnlab.io.molpro_extract import ExtractionSpec, select_records
 from koehnlab.io.molpro_xml import (
-    parse_molpro_xml, find_xml_files, find_input_file, hill_formula, xyz_names_from_input, name_from_path, name_molecules, ParseResult, Record
+    parse_molpro_xml, find_xml_files, find_input_file, hill_formula, xyz_names_from_input, charge_suffix, name_molecules, ParseResult,
+    Record
 )
 
 script_dir: str = os.path.dirname(os.path.realpath(__file__))
@@ -92,11 +93,11 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual(find_xml_files(found[2]), [found[2]])
 
 
-def _record(job_index=0, elements=()):
+def _record(job_index=0, elements=(), charge=None):
     return Record(
         source_path="x", job_index=job_index, step_index=0, command="C", commandset=None, parent_command=None,
         last_nested=False, property="Energy", method=None, value=1.0, raw_value="1.0", principal=True, state=None,
-        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements,
+        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
     )
 
 
@@ -114,41 +115,54 @@ class TestMoleculeNaming(unittest.TestCase):
         # Inline geometries and other formats do not give a name
         self.assertEqual(xyz_names_from_input("geometry={O;H,O,1.0}\ngeometry=foo.zmat"), [])
 
-    def test_name_from_path(self):
-        self.assertEqual(name_from_path("/x/allyl_dz_gecco.20261119-130642-45592bf8557d.xml"), "allyl_dz_gecco")
-        self.assertEqual(name_from_path("allyl.316816-20261020.xml"), "allyl")
-        self.assertEqual(name_from_path("plain.xml"), "plain")
+    def test_charge_suffix(self):
+        self.assertEqual([charge_suffix(c) for c in (None, 0, 1, -1, 2, -2, 12)], ["", "", "+", "-", "2+", "2-", "12+"])
+
+    def test_formula_carries_the_charge(self):
+        water = ("O", "H", "H")
+        records = [_record(elements=water, charge=c) for c in (0, 1, -2, None)]
+        result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records)
+        name_molecules(result)
+        self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O+", "H2O2-", "H2O"])
+        # The charge does not matter for the assignment of the name
+        self.assertEqual({r.molecule for r in records}, {"water"})
 
     def test_xyz_name_is_preferred(self):
         result = parse_molpro_xml(os.path.join(data_dir, "multi_step.xml"))
         name_molecules(result)
         self.assertEqual({r.molecule for r in result.records}, {"ch"})
-        self.assertEqual(result.records[0].formula, "CH")
+        self.assertEqual(result.records[0].molecular_formula, "CH")
 
-    def test_formula_fallback_for_inline_geometry(self):
+    def test_no_name_for_inline_geometry(self):
         result = ParseResult(path="a.1-2.xml", inputs={0: "geometry={O;H,O,1.0}"}, records=[_record(elements=("O", "H", "H"))])
         name_molecules(result)
-        self.assertEqual(result.records[0].molecule, "H2O")
+        self.assertIsNone(result.records[0].molecule)
+        self.assertEqual(result.records[0].molecular_formula, "H2O")
 
     def test_multiple_molecules_in_one_job(self):
         records = [_record(elements=("O", "H", "H")), _record(elements=("O", "H", "H")), _record(elements=("C", "O", "O"))]
         result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz\ngeometry=co2.xyz"}, records=records)
         name_molecules(result)
         self.assertEqual([r.molecule for r in records], ["water", "water", "co2"])
-        self.assertEqual([r.formula for r in records], ["H2O", "H2O", "CO2"])
+        self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O", "CO2"])
 
-    def test_ambiguous_xyz_names_fall_back_to_formula(self):
+    def test_ambiguous_xyz_names_give_no_name(self):
         records = [_record(elements=("O", "H", "H"))]
         result = ParseResult(path="a.xml", inputs={0: "geometry=a.xyz\ngeometry=b.xyz"}, records=records)
         name_molecules(result)
-        self.assertEqual(records[0].molecule, "H2O")
+        self.assertIsNone(records[0].molecule)
 
-    def test_file_name_as_last_resort(self):
+    def test_no_name_without_geometry_and_xyz_file(self):
         records = [_record()]
         result = ParseResult(path="/x/foo.20261119-130642-ab12.xml", records=records)
         name_molecules(result)
-        self.assertEqual(records[0].molecule, "foo")
-        self.assertIsNone(records[0].formula)
+        self.assertIsNone(records[0].molecule)
+        self.assertIsNone(records[0].molecular_formula)
+
+    def test_xyz_name_without_geometry(self):
+        records = [_record()]
+        name_molecules(ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records))
+        self.assertEqual(records[0].molecule, "water")
 
     def test_jobs_are_named_independently(self):
         records = [_record(job_index=0, elements=("O", "H", "H")), _record(job_index=1, elements=("C", "O", "O"))]
