@@ -50,7 +50,7 @@ class TestExtractDataScript(unittest.TestCase):
     def test_default_output_is_a_table(self):
         code, out, _ = self.run_script("-q", MULTI_STEP)
         self.assertEqual(code, 0)
-        self.assertEqual(out.splitlines()[0].split()[:3], ["molecule", "basis_set", "functional"])
+        self.assertEqual(out.splitlines()[0].split()[:3], ["molecule", "molecular_formula", "basis_set"])
         self.assertIn("Exc. energy", out)
 
     def test_output_file_format_from_suffix(self):

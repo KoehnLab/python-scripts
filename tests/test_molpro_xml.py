@@ -123,7 +123,7 @@ class TestMoleculeNaming(unittest.TestCase):
         result = parse_molpro_xml(os.path.join(data_dir, "multi_step.xml"))
         name_molecules(result)
         self.assertEqual({r.molecule for r in result.records}, {"ch"})
-        self.assertEqual(result.records[0].formula, "CH")
+        self.assertEqual(result.records[0].molecular_formula, "CH")
 
     def test_formula_fallback_for_inline_geometry(self):
         result = ParseResult(path="a.1-2.xml", inputs={0: "geometry={O;H,O,1.0}"}, records=[_record(elements=("O", "H", "H"))])
@@ -135,7 +135,7 @@ class TestMoleculeNaming(unittest.TestCase):
         result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz\ngeometry=co2.xyz"}, records=records)
         name_molecules(result)
         self.assertEqual([r.molecule for r in records], ["water", "water", "co2"])
-        self.assertEqual([r.formula for r in records], ["H2O", "H2O", "CO2"])
+        self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O", "CO2"])
 
     def test_ambiguous_xyz_names_fall_back_to_formula(self):
         records = [_record(elements=("O", "H", "H"))]
@@ -148,7 +148,7 @@ class TestMoleculeNaming(unittest.TestCase):
         result = ParseResult(path="/x/foo.20261119-130642-ab12.xml", records=records)
         name_molecules(result)
         self.assertEqual(records[0].molecule, "foo")
-        self.assertIsNone(records[0].formula)
+        self.assertIsNone(records[0].molecular_formula)
 
     def test_jobs_are_named_independently(self):
         records = [_record(job_index=0, elements=("O", "H", "H")), _record(job_index=1, elements=("C", "O", "O"))]

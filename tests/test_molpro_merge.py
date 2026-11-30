@@ -134,7 +134,12 @@ class TestConform(unittest.TestCase):
         self.assertEqual(conformed["value"].dtype, "float64")
         self.assertEqual(conformed["messages"].iloc[0], "")
         self.assertEqual(conformed["date"].iloc[0], pd.Timestamp("2026-01-01", tz="UTC"))
-        self.assertEqual(list(conformed.columns)[:2], ["molecule", "formula"])
+        self.assertEqual(list(conformed.columns)[:2], ["molecule", "molecular_formula"])
+
+    def test_formula_column_is_renamed(self):
+        conformed = conform_table(pd.DataFrame({"molecule": ["a"], "formula": ["H2O"]}))
+        self.assertEqual(list(conformed["molecular_formula"]), ["H2O"])
+        self.assertNotIn("formula", conformed.columns)
 
     def test_additional_columns_are_kept(self):
         frame = table(record(1.0)).assign(comment="x")

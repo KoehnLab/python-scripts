@@ -15,11 +15,11 @@ from .molpro_extract import ExtractionSpec, select_records
 from .molpro_xml import Record, find_xml_files, name_molecules, parse_molpro_xml
 
 COLUMNS = (
-    "molecule", "formula", "label", "basis_set", "functional", "command", "property", "method", "multiplicity",
+    "molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "multiplicity",
     "symmetry", "state", "value", "unit", "principal", "messages", "date", "source_path", "job_index", "step_index",
 )
 
-_CATEGORICAL = ("molecule", "formula", "label", "basis_set", "functional", "command", "property", "method", "unit")
+_CATEGORICAL = ("molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "unit")
 _NULLABLE_INT = ("multiplicity", "symmetry", "state", "job_index", "step_index")
 
 
@@ -45,7 +45,8 @@ def to_dataframe(records: Iterable[Record]) -> pd.DataFrame:
     """Converts the records into a DataFrame with the columns given by COLUMNS and well-defined dtypes"""
     rows = [
         {
-            "molecule": r.molecule, "formula": r.formula, "label": r.label, "basis_set": r.basis_set, "functional": r.functional,
+            "molecule": r.molecule, "molecular_formula": r.molecular_formula, "label": r.label,
+            "basis_set": r.basis_set, "functional": r.functional,
             "command": r.command, "property": r.property, "method": r.method, "multiplicity": r.multiplicity,
             "symmetry": r.symmetry, "state": r.state, "value": r.value, "unit": unit_of(r.property),
             "principal": r.principal, "messages": "; ".join(r.messages), "date": r.date, "source_path": r.source_path,
@@ -87,7 +88,8 @@ def extract_table(paths: Iterable[str], spec: ExtractionSpec = ExtractionSpec())
 # Columns that identify a result. Deliberately excludes the origin (source_path, job_index, step_index, date), so that
 # several runs of the same calculation are recognized as the same result.
 KEY_COLUMNS = (
-    "molecule", "label", "basis_set", "functional", "command", "property", "method", "multiplicity", "symmetry", "state",
+    "molecule", "molecular_formula", "label", "basis_set", "functional", "command", "property", "method", "multiplicity",
+    "symmetry", "state",
 )
 
 CONFLICT_POLICIES = ("error", "newer", "keep-existing", "replace", "keep-both")
@@ -114,8 +116,11 @@ def conform_table(frame: pd.DataFrame) -> pd.DataFrame:
     """Brings a table, e.g. one read from a CSV file, into the format created by to_dataframe.
 
     Missing columns are added (as missing values) and the columns of COLUMNS are put first. Additional columns are kept.
+    The column "formula" of tables written by earlier versions is renamed to "molecular_formula".
     """
     frame = frame.copy()
+    if "molecular_formula" not in frame.columns:
+        frame = frame.rename(columns={"formula": "molecular_formula"})
     for column in COLUMNS:
         if column not in frame.columns:
             frame[column] = None

@@ -58,7 +58,7 @@ class Record:
     charge: Optional[int] = None
     # Filled in by name_molecules()
     molecule: Optional[str] = None
-    formula: Optional[str] = None
+    molecular_formula: Optional[str] = None
     # ISO 8601 timestamp of the job (dc:date metadata), e.g. "2026-11-19T14:07:21+01:00"
     date: Optional[str] = None
     # Free text that distinguishes calculations on the same molecule and basis set (see ExtractionSpec). Set by select_records()
@@ -444,7 +444,7 @@ def name_from_path(path: str) -> str:
 
 
 def name_molecules(result: ParseResult) -> None:
-    """Sets Record.molecule and Record.formula for all records of the parse result (in place).
+    """Sets Record.molecule and Record.molecular_formula for all records of the parse result (in place).
 
     The molecule name is, in this order of preference:
     1. the name of the XYZ file given in the input via geometry=<file>.xyz. If the input references several files, they
@@ -465,7 +465,7 @@ def name_molecules(result: ParseResult) -> None:
         single_xyz = xyz_names[0] if len(xyz_names) == 1 and not distinct else None
 
         for record, formula in zip(job_records, formulas):
-            record.formula = formula
+            record.molecular_formula = formula
             if formula is not None and formula in by_formula:
                 record.molecule = by_formula[formula]
             elif single_xyz is not None:
