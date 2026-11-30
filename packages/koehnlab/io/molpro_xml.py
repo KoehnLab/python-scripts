@@ -424,7 +424,6 @@ def hill_formula(elements) -> str:
 
 
 _GEOMETRY_REGEX = re.compile(r"\bgeom(?:etry)?\s*=\s*([^\s,;{}]+)", re.IGNORECASE)
-_RUN_SUFFIX_REGEX = re.compile(r"\.\d+-\d+(?:-[0-9a-f]+)?$")
 
 
 def xyz_names_from_input(input_text: str) -> list:
@@ -437,21 +436,14 @@ def xyz_names_from_input(input_text: str) -> list:
     return names
 
 
-def name_from_path(path: str) -> str:
-    """File name without extension and without the run suffix that Molpro wrappers append (e.g. '.20261119-130642-ab12cd')"""
-    stem = os.path.splitext(os.path.basename(path))[0]
-    return _RUN_SUFFIX_REGEX.sub("", stem)
-
-
 def name_molecules(result: ParseResult) -> None:
     """Sets Record.molecule and Record.molecular_formula for all records of the parse result (in place).
 
-    The molecule name is, in this order of preference:
-    1. the name of the XYZ file given in the input via geometry=<file>.xyz. If the input references several files, they
-       are assigned to the distinct formulas in the order in which these occur in the job steps, provided that the
-       numbers match. Otherwise this strategy is skipped as it would be ambiguous.
-    2. the Hill formula of the geometry (e.g. 'C3H5')
-    3. the name of the XML file
+    The molecular formula is the Hill formula of the geometry (e.g. 'C3H5').
+
+    The molecule name is the name of the XYZ file given in the input via geometry=<file>.xyz. If the input references several
+    files, they are assigned to the distinct formulas in the order in which these occur in the job steps,
+    provided that the numbers match. Otherwise this would be ambiguous and, as without any XYZ file, the name is None.
     """
     for job_index in sorted({r.job_index for r in result.records}):
         job_records = [r for r in result.records if r.job_index == job_index]
@@ -460,17 +452,11 @@ def name_molecules(result: ParseResult) -> None:
         xyz_names = xyz_names_from_input(result.inputs.get(job_index, ""))
 
         by_formula: dict = {}
-        if xyz_names and (len(xyz_names) == len(distinct) or (len(xyz_names) == 1 and not distinct)):
+        if len(xyz_names) == len(distinct):
             by_formula = dict(zip(distinct, xyz_names))
+        # Without any geometry in the file, a single XYZ file still gives the name
         single_xyz = xyz_names[0] if len(xyz_names) == 1 and not distinct else None
 
         for record, formula in zip(job_records, formulas):
             record.molecular_formula = formula
-            if formula is not None and formula in by_formula:
-                record.molecule = by_formula[formula]
-            elif single_xyz is not None:
-                record.molecule = single_xyz
-            elif formula is not None:
-                record.molecule = formula
-            else:
-                record.molecule = name_from_path(result.path)
+            record.molecule = single_xyz if formula is None else by_formula.get(formula)
