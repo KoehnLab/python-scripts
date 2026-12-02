@@ -16,12 +16,12 @@ from .molpro_xml import Record, find_xml_files, name_molecules, parse_molpro_xml
 
 COLUMNS = (
     "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
-    "method", "multiplicity", "irrep", "state", "value", "unit", "principal", "messages", "date", "source_path", "job_index",
+    "method", "multiplicity", "irrep", "state", "value", "unit", "principal", "messages", "job_alerts", "date", "source_path", "job_index",
     "step_index",
 )
 
 _CATEGORICAL = ("molecule", "molecular_formula", "point_group", "irrep", "label", "basis_set", "functional", "command", "property", "method", "unit")
-_NULLABLE_INT = ("charge", "multiplicity", "state", "job_index", "step_index")
+_NULLABLE_INT = ("charge", "multiplicity", "state", "job_alerts", "job_index", "step_index")
 
 
 def _numeric(column) -> pd.Series:
@@ -50,7 +50,7 @@ def to_dataframe(records: Iterable[Record]) -> pd.DataFrame:
             "basis_set": r.basis_set, "functional": r.functional,
             "command": r.command, "property": r.property, "method": r.method, "multiplicity": r.multiplicity,
             "irrep": r.irrep, "state": r.state, "value": r.value, "unit": unit_of(r.property),
-            "principal": r.principal, "messages": "; ".join(r.messages), "date": r.date, "source_path": r.source_path,
+            "principal": r.principal, "messages": "; ".join(r.messages), "job_alerts": r.job_alerts, "date": r.date, "source_path": r.source_path,
             "job_index": r.job_index, "step_index": r.step_index,
         }
         for r in records

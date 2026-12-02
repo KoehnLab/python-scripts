@@ -43,6 +43,7 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 | `irrep` | Irreducible representation of the state as lowercase name (`ag`, `b3u`, `a1`, `a'`) instead of Molpro's number. Taken from the irrep table of the XML file, with Molpro's standard order for the point group as fallback |
 | `value`, `unit` | Value (empty for non-scalar properties such as dipole moments) and its unit (atomic units) |
 | `principal`, `messages` | Whether Molpro flags the property as principal; warnings/errors of the job step |
+| `job_alerts` | Number of alerts (the problems reported for the file, e.g. step errors/warnings, missing input, charge conflicts, unknown irreps) raised while processing the job the value came from; 0 for a clean job. The same for all rows of a job |
 | `date` | When the calculation was run (UTC, from the XML metadata; empty if missing) |
 | `source_path`, `job_index`, `step_index` | Where the value came from |
 

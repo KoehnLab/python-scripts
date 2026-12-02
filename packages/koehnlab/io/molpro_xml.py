@@ -55,6 +55,8 @@ class Record:
     # "<Type>: <message>" for all <error> elements of the step
     messages: tuple = ()
     errored: bool = False
+    # Number of alerts (entries of ParseResult.problems) raised while processing the job of this record
+    job_alerts: int = 0
     # Total charge of the step, None if unknown (see _ChargeTracker)
     charge: Optional[int] = None
     # Name of the (abelian) point group used in the step, e.g. "C2v" or "D2h"; "C1" without symmetry
@@ -399,6 +401,8 @@ def parse_molpro_xml(path: str) -> ParseResult:
 
     step_index = 0
     for job_index, job in enumerate(tree.getroot().iter(_q("job"))):
+        first_record = len(result.records)
+        problems_before = len(result.problems)
         job_date = _job_date(job)
         input_text = _input_text(job)
         if input_text is None and output_file:
@@ -480,6 +484,10 @@ def parse_molpro_xml(path: str) -> ParseResult:
                     )
                 )
             step_index += 1
+
+        job_alerts = len(result.problems) - problems_before
+        for record in result.records[first_record:]:
+            record.job_alerts = job_alerts
 
     return result
 

@@ -80,6 +80,16 @@ class TestMolproTable(unittest.TestCase):
         self.assertTrue(any(name == "invalid.xml" and text.startswith("Invalid XML") for name, text in problems))
         self.assertTrue(any(name == "multi_step.xml" and "Reference energies differ" in text for name, text in problems))
 
+    def test_job_alerts_count_problems_of_the_job(self):
+        for name, group in self.table.groupby(self.table["source_path"].map(os.path.basename)):
+            problems = [text for path, text in self.extraction.problems if os.path.basename(path) == name]
+            alerts = set(group["job_alerts"])
+            self.assertEqual(len(alerts), 1, name)
+            if name == "multi_step.xml":
+                self.assertGreater(alerts.pop(), 0)
+            else:
+                self.assertEqual(alerts.pop(), len([p for p in problems if not p.startswith("The charge")]), name)
+
     def test_spec_is_applied(self):
         table = extract_table([data_dir], ExtractionSpec(properties=("Exc. energy",))).table
         self.assertEqual(list(table["value"]), [0.25])
