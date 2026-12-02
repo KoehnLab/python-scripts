@@ -197,7 +197,8 @@ def _point_group_of_step(step) -> Optional[str]:
 def _irrep_tables_of_job(job) -> dict:
     """Irreps ({Molpro's index: lowercase name}) listed in the job, for each point group that occurs there"""
     tables: dict = {}
-    for molecule in job.findall(_q("molecule")):
+    # The molecule elements are children of the job or, in some Molpro versions, of the job step
+    for molecule in job.iter(_q("molecule")):
         symmetry = molecule.find(_q("symmetry"))
         cml_symmetry = molecule.find("%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS)))
         if symmetry is None:
@@ -205,7 +206,8 @@ def _irrep_tables_of_job(job) -> dict:
         table = {
             int(irrep.get("index")): irrep.get("id", "").lower()
             for irrep in symmetry.findall(_q("irreducibleRepresentation"))
-            if irrep.get("index", "").isdigit()
+            # Some Molpro versions only number the irreps (id="1"), which is no name. These are taken from STANDARD_IRREPS
+            if irrep.get("index", "").isdigit() and irrep.get("id", "").strip() and not irrep.get("id", "").strip().isdigit()
         }
         point_group = _point_group_name(cml_symmetry.get("pointGroup")) if cml_symmetry is not None and cml_symmetry.get("pointGroup") else None
         tables.setdefault(point_group, table)

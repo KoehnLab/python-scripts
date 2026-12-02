@@ -136,6 +136,29 @@ class TestSymmetry(unittest.TestCase):
         result = self._parse('<cml:symmetry pointGroup="C2v"/>', 2, 4)
         self.assertEqual([r.irrep for r in result.records], ["b1", "a2"])
 
+    def test_molecule_inside_the_step_and_numbered_irreps(self):
+        # As written by some Molpro versions: molecule element nested in the step, irreps without names
+        xml = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema">
+ <job>
+  <jobstep command="CASSCF">
+   <property name="Energy" stateSymmetry="4" stateNumber="1" value="-1.0"/>
+   <molecule id="M1"><cml:molecule id="M1"><cml:symmetry pointGroup="C2v" irreducibleRepresentation="4"/></cml:molecule>
+    <symmetry><irreducibleRepresentation index="1" id="1"/><irreducibleRepresentation index="4" id="4"/></symmetry>
+   </molecule>
+  </jobstep>
+  <jobstep command="CMRCC"><property name="Energy" stateSymmetry="1" stateNumber="1" value="-2.0"/></jobstep>
+ </job>
+</molpro>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.xml")
+            with open(path, "w") as f:
+                f.write(xml)
+            result = parse_molpro_xml(path)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C2v", "a2"), ("C2v", "a1")])
+        self.assertFalse([p for p in result.problems if "irrep" in p])
+
     def test_unknown_irrep_is_reported(self):
         result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 3)
         self.assertEqual(result.records[1].irrep, None)
