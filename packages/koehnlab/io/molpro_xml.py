@@ -174,12 +174,17 @@ STANDARD_IRREPS = {
     "C1": ("a",),
     "Ci": ("ag", "au"),
     "C2": ("a", "b"),
-    "Cs": ("a'", 'a"'),
+    "Cs": ("a'", "a''"),
     "D2": ("a", "b3", "b2", "b1"),
     "C2v": ("a1", "b1", "b2", "a2"),
     "C2h": ("ag", "bu", "bg", "au"),
     "D2h": ("ag", "b3u", "b2u", "b1g", "b1u", "b2g", "b3g", "au"),
 }
+
+
+def _normalize_irrep(name: str) -> str:
+    """Lowercase irrep name; Molpro writes a double prime as a double quote (a"), which becomes two primes (a'')"""
+    return name.strip().lower().replace('"', "''")
 
 
 def _point_group_name(name: str) -> str:
@@ -204,7 +209,7 @@ def _irrep_tables_of_job(job) -> dict:
         if symmetry is None:
             continue
         table = {
-            int(irrep.get("index")): irrep.get("id", "").lower()
+            int(irrep.get("index")): _normalize_irrep(irrep.get("id", ""))
             for irrep in symmetry.findall(_q("irreducibleRepresentation"))
             # Some Molpro versions only number the irreps (id="1"), which is no name. These are taken from STANDARD_IRREPS
             if irrep.get("index", "").isdigit() and irrep.get("id", "").strip() and not irrep.get("id", "").strip().isdigit()

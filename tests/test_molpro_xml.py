@@ -130,6 +130,16 @@ class TestSymmetry(unittest.TestCase):
         result = self._parse('<cml:symmetry pointGroup="D2H"/>', 1, 2, tail)
         self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("D2h", "ag"), ("D2h", "b3u")])
 
+    def test_double_quote_becomes_double_prime(self):
+        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="Cs"/></cml:molecule><symmetry>'
+                '<irreducibleRepresentation index="1" id="A\'"/><irreducibleRepresentation index="2" id="A&quot;"/>'
+                '</symmetry></molecule>')
+        result = self._parse('<cml:symmetry pointGroup="Cs"/>', 1, 2, tail)
+        self.assertEqual([r.irrep for r in result.records], ["a'", "a''"])
+        # Without a table, the standard irreps are used
+        result = self._parse('<cml:symmetry pointGroup="Cs"/>', 1, 2)
+        self.assertEqual([r.irrep for r in result.records], ["a'", "a''"])
+
     def test_c1_and_standard_irreps_without_table(self):
         result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 1)
         self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C1", "a")] * 2)
