@@ -12,7 +12,7 @@ from koehnlab.io.tabular_output import available_formats, format_for_path, read_
 
 DEFAULT_COLUMNS = [
     "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
-    "method", "multiplicity", "irrep", "state", "value", "unit", "source_path",
+    "method", "multiplicity", "irrep", "state", "value", "unit", "job_alerts", "source_path",
 ]
 PIVOT_INDEX = [
     "molecule", "molecular_formula", "charge", "point_group", "label", "functional", "command", "property", "method",
