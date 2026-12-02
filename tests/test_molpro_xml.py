@@ -373,6 +373,25 @@ class TestInputFileFallback(unittest.TestCase):
         self.assertEqual(result.inputs, {})
         self.assertEqual(len(result.problems), 1)
 
+    def test_output_echo_is_preferred_to_input_file(self):
+        xml = self.touch("calc.xml", NO_INPUT_XML)
+        self.touch("calc.inp", "geometry=wrong.xyz\n")
+        self.touch(
+            "calc.out",
+            " Variables initialized (939), CPU time= 0.00 sec\n basis=vdz\n geometry=water.xyz\n"
+            " Including file /a/water.xyz\n \n {hf}\n Commands  initialized (796), CPU time= 0.01 sec\n"
+            "1\n  ***  PROGRAM SYSTEM MOLPRO  ***\n",
+        )
+        result = parse_molpro_xml(xml)
+        self.assertEqual(result.inputs[0], "basis=vdz\ngeometry=water.xyz\ninclude /a/water.xyz\n\n{hf}")
+        self.assertEqual(result.problems, [])
+
+    def test_output_without_echo_falls_back_to_input_file(self):
+        xml = self.touch("calc.xml", NO_INPUT_XML)
+        self.touch("calc.inp", "geometry=water.xyz\n")
+        self.touch("calc.out", " no echo here\n")
+        self.assertEqual(parse_molpro_xml(xml).inputs[0], "geometry=water.xyz")
+
     def test_input_in_xml_takes_precedence(self):
         xml = os.path.join(data_dir, "multi_step.xml")
         self.assertIn("geometry=/some/path/ch.xyz", parse_molpro_xml(xml).inputs[0])

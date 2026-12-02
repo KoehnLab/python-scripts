@@ -152,6 +152,35 @@ def parse_molpro_output(path: str) -> list:
     return segments
 
 
+_INPUT_START_REGEX = re.compile(r"^\s*Variables initialized")
+_INPUT_END_REGEX = re.compile(r"^\s*Commands\s+initialized")
+_INCLUDE_REGEX = re.compile(r"^\s*Including file\s+(.*?)\s*$")
+
+
+def read_output_input(path: str) -> Optional[str]:
+    """Returns the input of the job as echoed at the top of a Molpro output file, None if there is no such echo.
+
+    The format matches the input from the XML file: one stripped line per input line, and included files as 'include <file>'.
+    """
+    lines: list = []
+    inside = False
+    try:
+        with open(path, errors="replace") as f:
+            for line in f:
+                if not inside:
+                    inside = _INPUT_START_REGEX.match(line) is not None
+                elif _INPUT_END_REGEX.match(line):
+                    return "\n".join(lines)
+                elif _BANNER in line:
+                    return None
+                else:
+                    include = _INCLUDE_REGEX.match(line)
+                    lines.append("include %s" % include.group(1) if include else line.strip())
+    except OSError:
+        return None
+    return None
+
+
 def find_output_file(xml_path: str) -> Optional[str]:
     """The Molpro output file belonging to an XML file: same directory and base name, suffix '.out'"""
     path = os.path.splitext(xml_path)[0] + ".out"

@@ -13,7 +13,7 @@ from typing import Optional
 
 import lxml.etree as etree
 
-from .molpro_output import find_output_file, normalize_program, parse_molpro_output
+from .molpro_output import find_output_file, normalize_program, parse_molpro_output, read_output_input
 
 MOLPRO_NS = "http://www.molpro.net/schema/molpro-output"
 CML_NS = "http://www.xml-cml.org/schema"
@@ -394,6 +394,9 @@ def parse_molpro_xml(path: str) -> ParseResult:
     for job_index, job in enumerate(tree.getroot().iter(_q("job"))):
         job_date = _job_date(job)
         input_text = _input_text(job)
+        if input_text is None and output_file:
+            # The echo in the output is guaranteed to belong to the same run as the XML file
+            input_text = read_output_input(output_file)
         if input_text is None:
             input_file = find_input_file(path)
             if input_file is None:

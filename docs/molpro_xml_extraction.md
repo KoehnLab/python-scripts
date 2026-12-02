@@ -46,7 +46,7 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 | `date` | When the calculation was run (UTC, from the XML metadata; empty if missing) |
 | `source_path`, `job_index`, `step_index` | Where the value came from |
 
-If an XML file does not contain the input, the input file next to it is used instead: `<name>.inp` (or `.com`) in the same directory, where `<name>` is the base name of the XML file or a prefix of it ending before a `.`, so `calc.inp` belongs to `calc.20261119-130642-ab12.xml`. The longest matching name wins.
+If an XML file does not contain the input, the copy of the input at the top of the output file (`<name>.out`) is used, as it is guaranteed to belong to the same run. Failing that, the input file next to the XML file is used: `<name>.inp` (or `.com`) in the same directory, where `<name>` is the base name of the XML file or a prefix of it ending before a `.`, so `calc.inp` belongs to `calc.20261119-130642-ab12.xml`. The longest matching name wins.
 
 Several molecules or basis sets in a single calculation are supported: the context is tracked per job step, and several `geometry=` entries in
 the input are assigned to the geometries in the order they occur.
