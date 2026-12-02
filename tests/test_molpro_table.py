@@ -29,7 +29,7 @@ class TestMolproTable(unittest.TestCase):
         self.assertEqual(len(self.table), 5)
         cmrcc = self.table[self.table["command"] == "DF-CMRCC"]
         self.assertEqual(list(cmrcc["property"]), ["Total energy", "Exc. energy"])
-        self.assertEqual(list(cmrcc["symmetry"]), [1, 2])
+        self.assertEqual(list(cmrcc["irrep"]), ["a1", "b1"])
         self.assertEqual(set(cmrcc["basis_set"]), {"cc-pVDZ"})
         self.assertEqual(set(cmrcc["unit"]), {"E_h"})
         self.assertIn("Reference energies differ", list(cmrcc["messages"])[0])

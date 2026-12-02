@@ -27,7 +27,8 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual(energy.method, "RHF")
         self.assertEqual(energy.value, -38.0)
         self.assertTrue(energy.principal)
-        self.assertEqual((energy.state, energy.symmetry, energy.multiplicity), (1, 1, 2))
+        self.assertEqual((energy.state, energy.irrep, energy.multiplicity), (1, "a1", 2))
+        self.assertEqual(energy.point_group, "C2v")
         self.assertEqual(energy.command, "DF-RHF-SCF")
         self.assertEqual(energy.elements, ("C", "H"))
 
@@ -97,8 +98,48 @@ def _record(job_index=0, elements=(), charge=None):
     return Record(
         source_path="x", job_index=job_index, step_index=0, command="C", commandset=None, parent_command=None,
         last_nested=False, property="Energy", method=None, value=1.0, raw_value="1.0", principal=True, state=None,
-        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
+        irrep=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
     )
+
+
+_SYMMETRY_XML = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema">
+ <job>
+  <jobstep command="RHF-SCF"><cml:molecule>%s</cml:molecule>
+   <property name="Energy" stateSymmetry="%d" stateNumber="1" value="-1.0"/>
+  </jobstep>
+  <jobstep command="CCSD"><property name="Energy" stateSymmetry="%d" stateNumber="1" value="-2.0"/></jobstep>
+  %s
+ </job>
+</molpro>
+"""
+
+
+class TestSymmetry(unittest.TestCase):
+    def _parse(self, symmetry, state_symmetry, second_symmetry, tail=""):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.xml")
+            with open(path, "w") as f:
+                f.write(_SYMMETRY_XML % (symmetry, state_symmetry, second_symmetry, tail))
+            return parse_molpro_xml(path)
+
+    def test_point_group_and_irreps_from_the_table(self):
+        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="D2h"/></cml:molecule><symmetry>'
+                '<irreducibleRepresentation index="1" id="Ag"/><irreducibleRepresentation index="2" id="B3u"/>'
+                '</symmetry></molecule>')
+        result = self._parse('<cml:symmetry pointGroup="D2H"/>', 1, 2, tail)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("D2h", "ag"), ("D2h", "b3u")])
+
+    def test_c1_and_standard_irreps_without_table(self):
+        result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 1)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C1", "a")] * 2)
+        result = self._parse('<cml:symmetry pointGroup="C2v"/>', 2, 4)
+        self.assertEqual([r.irrep for r in result.records], ["b1", "a2"])
+
+    def test_unknown_irrep_is_reported(self):
+        result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 3)
+        self.assertEqual(result.records[1].irrep, None)
+        self.assertTrue(any("unknown irrep 3" in p for p in result.problems))
 
 
 class TestMoleculeNaming(unittest.TestCase):

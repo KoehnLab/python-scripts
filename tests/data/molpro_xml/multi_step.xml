@@ -7,6 +7,7 @@
   </stm:metadataList>
   <jobstep command="DF-RHF-SCF" commandset="SCFPRO">
    <cml:molecule>
+    <cml:symmetry pointGroup="C2V"/>
     <cml:atomArray>
      <cml:atom id="a1" elementType="C" x3="0.0" y3="0.0" z3="0.0"/>
      <cml:atom id="a2" elementType="H" x3="0.0" y3="0.0" z3="1.1"/>
@@ -35,6 +36,17 @@
     <summary method="DF-RKS" basis="def2-SVP" density_functional="B3LYP" overall_method="DF-RKS/def2-SVP"/>
    </jobstep>
   </jobstep>
+  <molecule id="M1" method="RHF" basis="cc-pVDZ">
+   <cml:molecule id="M1">
+    <cml:symmetry pointGroup="C2V" irreducibleRepresentation="1"/>
+   </cml:molecule>
+   <symmetry>
+    <irreducibleRepresentation index="1" id="A1" cartesian="z"/>
+    <irreducibleRepresentation index="2" id="B1" cartesian="x"/>
+    <irreducibleRepresentation index="3" id="B2" cartesian="y"/>
+    <irreducibleRepresentation index="4" id="A2" cartesian="xy"/>
+   </symmetry>
+  </molecule>
   <input>
    <p>basis=cc-pVDZ</p>
    <p>geometry=/some/path/ch.xyz</p>
