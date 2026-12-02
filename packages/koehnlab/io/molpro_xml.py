@@ -13,7 +13,7 @@ from typing import Optional
 
 import lxml.etree as etree
 
-from .molpro_output import find_output_file, normalize_program, parse_molpro_output
+from .molpro_output import find_output_file, normalize_program, parse_molpro_output, read_output_input
 
 MOLPRO_NS = "http://www.molpro.net/schema/molpro-output"
 CML_NS = "http://www.xml-cml.org/schema"
@@ -44,7 +44,8 @@ class Record:
     raw_value: str
     principal: bool
     state: Optional[int]
-    symmetry: Optional[int]
+    # Lowercase name of the irreducible representation of the state (e.g. "ag", "b3u"), see _irrep_name
+    irrep: Optional[str]
     multiplicity: Optional[int]
     # Basis set and functional are taken from the <summary> of the step; steps without summary inherit from earlier steps
     basis_set: Optional[str]
@@ -54,8 +55,12 @@ class Record:
     # "<Type>: <message>" for all <error> elements of the step
     messages: tuple = ()
     errored: bool = False
+    # Number of alerts (entries of ParseResult.problems) raised while processing the job of this record
+    job_alerts: int = 0
     # Total charge of the step, None if unknown (see _ChargeTracker)
     charge: Optional[int] = None
+    # Name of the (abelian) point group used in the step, e.g. "C2v" or "D2h"; "C1" without symmetry
+    point_group: Optional[str] = None
     # Filled in by name_molecules()
     molecule: Optional[str] = None
     molecular_formula: Optional[str] = None
@@ -166,11 +171,78 @@ def _elements_of_step(step) -> tuple:
     return tuple(a.get("elementType") for a in atoms)
 
 
+# Irreps of the abelian point groups in the order in which Molpro numbers them. Only used if the XML file lacks the table
+STANDARD_IRREPS = {
+    "C1": ("a",),
+    "Ci": ("ag", "au"),
+    "C2": ("a", "b"),
+    "Cs": ("a'", "a''"),
+    "D2": ("a", "b3", "b2", "b1"),
+    "C2v": ("a1", "b1", "b2", "a2"),
+    "C2h": ("ag", "au", "bu", "bg"),
+    "D2h": ("ag", "b3u", "b2u", "b1g", "b1u", "b2g", "b3g", "au"),
+}
+
+
+def _normalize_irrep(name: str) -> str:
+    """Lowercase irrep name; Molpro writes a double prime as a double quote (a"), which becomes two primes (a'')"""
+    return name.strip().lower().replace('"', "''")
+
+
+def _point_group_name(name: str) -> str:
+    """Point group names have a capital first letter followed by lowercase letters, e.g. C2v"""
+    return name.strip().capitalize()
+
+
+def _point_group_of_step(step) -> Optional[str]:
+    symmetry = step.find("%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS)))
+    if symmetry is not None and symmetry.get("pointGroup"):
+        return _point_group_name(symmetry.get("pointGroup"))
+    return None
+
+
+def _irrep_tables_of_job(job) -> dict:
+    """Irreps ({Molpro's index: lowercase name}) listed in the job, for each point group that occurs there"""
+    tables: dict = {}
+    # The molecule elements are children of the job or, in some Molpro versions, of the job step
+    for molecule in job.iter(_q("molecule")):
+        symmetry = molecule.find(_q("symmetry"))
+        cml_symmetry = molecule.find("%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS)))
+        if symmetry is None:
+            continue
+        table = {
+            int(irrep.get("index")): _normalize_irrep(irrep.get("id", ""))
+            for irrep in symmetry.findall(_q("irreducibleRepresentation"))
+            # Some Molpro versions only number the irreps (id="1"), which is no name. These are taken from STANDARD_IRREPS
+            if irrep.get("index", "").isdigit() and irrep.get("id", "").strip() and not irrep.get("id", "").strip().isdigit()
+        }
+        point_group = _point_group_name(cml_symmetry.get("pointGroup")) if cml_symmetry is not None and cml_symmetry.get("pointGroup") else None
+        tables.setdefault(point_group, table)
+    return tables
+
+
+def _irrep_name(index: Optional[int], point_group: Optional[str], tables: dict) -> Optional[str]:
+    """Name of the irrep with Molpro's number index; None if unknown"""
+    if index is None:
+        return None
+    table = tables.get(point_group)
+    if table is None and point_group is None and len(tables) == 1:
+        table = next(iter(tables.values()))
+    if table is not None and index in table:
+        return table[index]
+    standard = STANDARD_IRREPS.get(point_group or "")
+    if standard is not None and 1 <= index <= len(standard):
+        return standard[index - 1]
+    return None
+
+
 def _charge_from_orbitals(step) -> Optional[int]:
     """Total charge according to the orbitals that the step wrote to the XML file (many steps don't write any).
 
-    The reported formalCharge is the nuclear charge minus the number of electrons "state_nelec" of the orbital set. The latter
-    only counts the active electrons for e.g. CASSCF, hence the total number of electrons is taken from the occupations.
+    The reported formalCharge is the effective nuclear charge (nuclear charge minus the electrons replaced by ECPs) minus the
+    number of electrons "state_nelec" of the orbital set. Older versions of MULTI only count the active electrons in
+    "state_nelec", which makes formalCharge wrong. Hence the total number of electrons is taken from the occupations and
+    formalCharge is corrected by the difference. For files without that bug the difference is zero.
     """
     charges: set = set()
     for molecule in step.findall(_q("molecule")):
@@ -329,8 +401,13 @@ def parse_molpro_xml(path: str) -> ParseResult:
 
     step_index = 0
     for job_index, job in enumerate(tree.getroot().iter(_q("job"))):
+        first_record = len(result.records)
+        problems_before = len(result.problems)
         job_date = _job_date(job)
         input_text = _input_text(job)
+        if input_text is None and output_file:
+            # The echo in the output is guaranteed to belong to the same run as the XML file
+            input_text = read_output_input(output_file)
         if input_text is None:
             input_file = find_input_file(path)
             if input_file is None:
@@ -346,12 +423,15 @@ def parse_molpro_xml(path: str) -> ParseResult:
         basis_set = None
         functional = None
         elements: tuple = ()
+        irrep_tables = _irrep_tables_of_job(job)
+        point_group = next((pg for pg in irrep_tables if pg is not None), None)
         for step, parent_command, last_nested in _step_elements(job):
             command = step.get("command", "")
 
             step_elements = _elements_of_step(step)
             if step_elements:
                 elements = step_elements
+            point_group = _point_group_of_step(step) or point_group
             summary = step.find(_q("summary"))
             if summary is not None:
                 basis_set = summary.get("basis") or _basis_from_overall_method(summary.get("overall_method")) or basis_set
@@ -370,6 +450,12 @@ def parse_molpro_xml(path: str) -> ParseResult:
 
             for prop in step.findall(_q("property")):
                 raw_value = prop.get("value", "")
+                state_symmetry = _int_or_none(prop.get("stateSymmetry"))
+                irrep = _irrep_name(state_symmetry, point_group, irrep_tables)
+                if state_symmetry is not None and irrep is None:
+                    problem = "Step %d (%s): unknown irrep %d in point group %s" % (step_index, command, state_symmetry, point_group)
+                    if problem not in result.problems:
+                        result.problems.append(problem)
                 result.records.append(
                     Record(
                         source_path=path,
@@ -385,7 +471,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
                         raw_value=raw_value,
                         principal=prop.get("principal", "false").lower() == "true",
                         state=_int_or_none(prop.get("stateNumber")),
-                        symmetry=_int_or_none(prop.get("stateSymmetry")),
+                        irrep=irrep,
                         multiplicity=_int_or_none(prop.get("stateMultiplicity")),
                         basis_set=basis_set,
                         functional=functional,
@@ -394,9 +480,14 @@ def parse_molpro_xml(path: str) -> ParseResult:
                         errored=errored,
                         date=job_date,
                         charge=charge,
+                        point_group=point_group,
                     )
                 )
             step_index += 1
+
+        job_alerts = len(result.problems) - problems_before
+        for record in result.records[first_record:]:
+            record.job_alerts = job_alerts
 
     return result
 

@@ -27,7 +27,8 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual(energy.method, "RHF")
         self.assertEqual(energy.value, -38.0)
         self.assertTrue(energy.principal)
-        self.assertEqual((energy.state, energy.symmetry, energy.multiplicity), (1, 1, 2))
+        self.assertEqual((energy.state, energy.irrep, energy.multiplicity), (1, "a1", 2))
+        self.assertEqual(energy.point_group, "C2v")
         self.assertEqual(energy.command, "DF-RHF-SCF")
         self.assertEqual(energy.elements, ("C", "H"))
 
@@ -89,16 +90,89 @@ class TestMolproXmlParser(unittest.TestCase):
 
     def test_find_xml_files(self):
         found = find_xml_files(data_dir)
-        self.assertEqual([os.path.basename(f) for f in found], ["dft_dispersion.xml", "invalid.xml", "multi_step.xml"])
-        self.assertEqual(find_xml_files(found[2]), [found[2]])
+        self.assertEqual([os.path.basename(f) for f in found], ["dft_dispersion.xml", "h2o.xml", "invalid.xml", "multi_step.xml"])
+        self.assertEqual(find_xml_files(found[3]), [found[3]])
 
 
 def _record(job_index=0, elements=(), charge=None):
     return Record(
         source_path="x", job_index=job_index, step_index=0, command="C", commandset=None, parent_command=None,
         last_nested=False, property="Energy", method=None, value=1.0, raw_value="1.0", principal=True, state=None,
-        symmetry=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
+        irrep=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
     )
+
+
+_SYMMETRY_XML = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema">
+ <job>
+  <jobstep command="RHF-SCF"><cml:molecule>%s</cml:molecule>
+   <property name="Energy" stateSymmetry="%d" stateNumber="1" value="-1.0"/>
+  </jobstep>
+  <jobstep command="CCSD"><property name="Energy" stateSymmetry="%d" stateNumber="1" value="-2.0"/></jobstep>
+  %s
+ </job>
+</molpro>
+"""
+
+
+class TestSymmetry(unittest.TestCase):
+    def _parse(self, symmetry, state_symmetry, second_symmetry, tail=""):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.xml")
+            with open(path, "w") as f:
+                f.write(_SYMMETRY_XML % (symmetry, state_symmetry, second_symmetry, tail))
+            return parse_molpro_xml(path)
+
+    def test_point_group_and_irreps_from_the_table(self):
+        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="D2h"/></cml:molecule><symmetry>'
+                '<irreducibleRepresentation index="1" id="Ag"/><irreducibleRepresentation index="2" id="B3u"/>'
+                '</symmetry></molecule>')
+        result = self._parse('<cml:symmetry pointGroup="D2H"/>', 1, 2, tail)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("D2h", "ag"), ("D2h", "b3u")])
+
+    def test_double_quote_becomes_double_prime(self):
+        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="Cs"/></cml:molecule><symmetry>'
+                '<irreducibleRepresentation index="1" id="A\'"/><irreducibleRepresentation index="2" id="A&quot;"/>'
+                '</symmetry></molecule>')
+        result = self._parse('<cml:symmetry pointGroup="Cs"/>', 1, 2, tail)
+        self.assertEqual([r.irrep for r in result.records], ["a'", "a''"])
+        # Without a table, the standard irreps are used
+        result = self._parse('<cml:symmetry pointGroup="Cs"/>', 1, 2)
+        self.assertEqual([r.irrep for r in result.records], ["a'", "a''"])
+
+    def test_c1_and_standard_irreps_without_table(self):
+        result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 1)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C1", "a")] * 2)
+        result = self._parse('<cml:symmetry pointGroup="C2v"/>', 2, 4)
+        self.assertEqual([r.irrep for r in result.records], ["b1", "a2"])
+
+    def test_molecule_inside_the_step_and_numbered_irreps(self):
+        # As written by some Molpro versions: molecule element nested in the step, irreps without names
+        xml = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema">
+ <job>
+  <jobstep command="CASSCF">
+   <property name="Energy" stateSymmetry="4" stateNumber="1" value="-1.0"/>
+   <molecule id="M1"><cml:molecule id="M1"><cml:symmetry pointGroup="C2v" irreducibleRepresentation="4"/></cml:molecule>
+    <symmetry><irreducibleRepresentation index="1" id="1"/><irreducibleRepresentation index="4" id="4"/></symmetry>
+   </molecule>
+  </jobstep>
+  <jobstep command="CMRCC"><property name="Energy" stateSymmetry="1" stateNumber="1" value="-2.0"/></jobstep>
+ </job>
+</molpro>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.xml")
+            with open(path, "w") as f:
+                f.write(xml)
+            result = parse_molpro_xml(path)
+        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C2v", "a2"), ("C2v", "a1")])
+        self.assertFalse([p for p in result.problems if "irrep" in p])
+
+    def test_unknown_irrep_is_reported(self):
+        result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 3)
+        self.assertEqual(result.records[1].irrep, None)
+        self.assertTrue(any("unknown irrep 3" in p for p in result.problems))
 
 
 class TestMoleculeNaming(unittest.TestCase):
@@ -308,6 +382,25 @@ class TestInputFileFallback(unittest.TestCase):
         result = parse_molpro_xml(xml)
         self.assertEqual(result.inputs, {})
         self.assertEqual(len(result.problems), 1)
+
+    def test_output_echo_is_preferred_to_input_file(self):
+        xml = self.touch("calc.xml", NO_INPUT_XML)
+        self.touch("calc.inp", "geometry=wrong.xyz\n")
+        self.touch(
+            "calc.out",
+            " Variables initialized (939), CPU time= 0.00 sec\n basis=vdz\n geometry=water.xyz\n"
+            " Including file /a/water.xyz\n \n {hf}\n Commands  initialized (796), CPU time= 0.01 sec\n"
+            "1\n  ***  PROGRAM SYSTEM MOLPRO  ***\n",
+        )
+        result = parse_molpro_xml(xml)
+        self.assertEqual(result.inputs[0], "basis=vdz\ngeometry=water.xyz\ninclude /a/water.xyz\n\n{hf}")
+        self.assertEqual(result.problems, [])
+
+    def test_output_without_echo_falls_back_to_input_file(self):
+        xml = self.touch("calc.xml", NO_INPUT_XML)
+        self.touch("calc.inp", "geometry=water.xyz\n")
+        self.touch("calc.out", " no echo here\n")
+        self.assertEqual(parse_molpro_xml(xml).inputs[0], "geometry=water.xyz")
 
     def test_input_in_xml_takes_precedence(self):
         xml = os.path.join(data_dir, "multi_step.xml")

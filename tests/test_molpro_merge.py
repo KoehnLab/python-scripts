@@ -13,7 +13,7 @@ def record(value, state=1, molecule: Optional[str] = "a", basis_set="vdz", sourc
     fields: dict[str, Any] = dict(
         source_path=source, job_index=0, step_index=0, command="CMRCC", commandset=None, parent_command=None,
         last_nested=False, property="Exc. energy", method="LR-MRCC2", value=value, raw_value=str(value), principal=True,
-        state=state, symmetry=1, multiplicity=2, basis_set=basis_set, functional=None, molecule=molecule, date=date,
+        state=state, irrep="a1", multiplicity=2, basis_set=basis_set, functional=None, molecule=molecule, date=date,
     )
     fields.update(kwargs)
     return Record(**fields)

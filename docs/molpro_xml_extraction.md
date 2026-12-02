@@ -18,9 +18,9 @@ extract_data.py path/to/calculations -p "Exc. energy" --pivot basis_set
 
 Example output:
 ```
-molecule molecular_formula charge basis_set  command     property method symmetry state       value unit
-    C4H6             C4H6+      1 DEF2-TZVPP   DF-RHF       Energy    RHF        4     1 -154.690521  E_h
-    C4H6             C4H6+      1 DEF2-TZVPP DF-CMRCC Total energy  MRCC2        4     1 -155.301623  E_h
+molecule molecular_formula charge point_group basis_set  command     property method irrep state       value unit
+    C4H6             C4H6+      1         C2h DEF2-TZVPP   DF-RHF       Energy    RHF    bu     1 -154.690521  E_h
+    C4H6             C4H6+      1         C2h DEF2-TZVPP DF-CMRCC Total energy  MRCC2    bu     1 -155.301623  E_h
 ```
 
 Warnings and errors that Molpro wrote to the XML files, as well as files that could not be read, are listed on stderr (silence with `-q`).
@@ -34,17 +34,20 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 | `molecule` | Name of the XYZ file given via `geometry=<name>.xyz` in the input. Empty if there is no such name |
 | `molecular_formula` | Molecular (sum) formula of the geometry in Hill order, followed by the charge if there is one: `C3H5`, `C4H6+`, `Cl4Rh-`, `C6H62+` (charge 2+ of C6H6). Empty if the file contains no geometry |
 | `charge` | Total charge, see "Charges" below. Empty if unknown, in which case the formula has no suffix |
+| `point_group` | Abelian point group that Molpro used, capitalized as `C2v`, `D2h`, `D2`. Calculations without symmetry (`nosym`, or a molecule without any) are `C1`. Taken from the XML file; empty if it does not state one |
 | `label` | Optional text that tells apart calculations of the same molecule and basis set, see "Labels" below. Empty by default |
 | `basis_set`, `functional` | From the `<summary>` of the job step; steps without a summary inherit the value of earlier steps |
 | `command` | Molpro command of the job step. A trailing `-SCF` is dropped (`DF-RHF-SCF` -> `DF-RHF`) unless the input uses the long name |
 | `property`, `method` | Name and method of the property, e.g. `Exc. energy` / `LR-MRCC2`. For energies of calculations with a dispersion correction the method gets a suffix, e.g. `RKS+D4` |
-| `multiplicity`, `symmetry`, `state` | State labels as reported by Molpro |
+| `multiplicity`, `state` | State labels as reported by Molpro |
+| `irrep` | Irreducible representation of the state as lowercase name (`ag`, `b3u`, `a1`, `a'`) instead of Molpro's number. Taken from the irrep table of the XML file, with Molpro's standard order for the point group as fallback |
 | `value`, `unit` | Value (empty for non-scalar properties such as dipole moments) and its unit (atomic units) |
 | `principal`, `messages` | Whether Molpro flags the property as principal; warnings/errors of the job step |
+| `job_alerts` | Number of alerts (the problems reported for the file, e.g. step errors/warnings, missing input, charge conflicts, unknown irreps) raised while processing the job the value came from; 0 for a clean job. The same for all rows of a job |
 | `date` | When the calculation was run (UTC, from the XML metadata; empty if missing) |
 | `source_path`, `job_index`, `step_index` | Where the value came from |
 
-If an XML file does not contain the input, the input file next to it is used instead: `<name>.inp` (or `.com`) in the same directory, where `<name>` is the base name of the XML file or a prefix of it ending before a `.`, so `calc.inp` belongs to `calc.20261119-130642-ab12.xml`. The longest matching name wins.
+If an XML file does not contain the input, the copy of the input at the top of the output file (`<name>.out`) is used, as it is guaranteed to belong to the same run. Failing that, the input file next to the XML file is used: `<name>.inp` (or `.com`) in the same directory, where `<name>` is the base name of the XML file or a prefix of it ending before a `.`, so `calc.inp` belongs to `calc.20261119-130642-ab12.xml`. The longest matching name wins.
 
 Several molecules or basis sets in a single calculation are supported: the context is tracked per job step, and several `geometry=` entries in
 the input are assigned to the geometries in the order they occur.
@@ -84,15 +87,15 @@ Results can be collected over time in a storage file instead of re-extracting ev
 extract_data.py path/to/new_calculations --merge-into results.csv
 ```
 
-A result is identified by `molecule`, `molecular_formula`, `charge`, `label`, `basis_set`, `functional`, `command`, `property`, `method`,
-`multiplicity`, `symmetry` and `state`. The file it came from does not matter, so several runs of the same calculation count as the same
+A result is identified by `molecule`, `molecular_formula`, `charge`, `point_group`, `label`, `basis_set`, `functional`, `command`, `property`,
+`method`, `multiplicity`, `irrep` and `state`. The file it came from does not matter, so several runs of the same calculation count as the same
 result. Without a molecule name, calculations on e.g. isomers (same formula and charge) are only told apart if one of the other columns
 differs. If they agree in all of them, they conflict (or are merged into one if the values are equal as well); use labels to keep them apart.
 
 **Caution:** a file that contains no geometry and whose input names no XYZ file gives results with neither molecule name nor formula. Entirely
 unrelated calculations then count as the same result, such that e.g. `--on-conflict newer` drops all but one of them. Label such results.
 
-Tables written by earlier versions can still be read (the column `formula` is renamed), but their results lack the charge and may have a
+Tables written by earlier versions can still be read (the column `formula` is renamed, the numeric column `symmetry` is dropped), but their results lack the charge, point group and irrep and may have a
 formula as molecule name. They are therefore not recognized as identical to new results, so it is best to extract them again.
 
 - Results that already exist with the same value are not added again. Running the same command twice therefore changes nothing.

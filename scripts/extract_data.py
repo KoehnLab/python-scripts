@@ -11,12 +11,12 @@ from koehnlab.io.molpro_table import CONFLICT_POLICIES, conform_table, extract_t
 from koehnlab.io.tabular_output import available_formats, format_for_path, read_table, readable_formats, write_table
 
 DEFAULT_COLUMNS = [
-    "molecule", "molecular_formula", "charge", "label", "basis_set", "functional", "command", "property", "method",
-    "multiplicity", "symmetry", "state", "value", "unit", "source_path",
+    "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
+    "method", "multiplicity", "irrep", "state", "value", "unit", "source_path",
 ]
 PIVOT_INDEX = [
-    "molecule", "molecular_formula", "charge", "label", "functional", "command", "property", "method", "multiplicity",
-    "symmetry", "state",
+    "molecule", "molecular_formula", "charge", "point_group", "label", "functional", "command", "property", "method",
+    "multiplicity", "irrep", "state",
 ]
 
 
@@ -72,8 +72,8 @@ def parse_arguments(argv=None):
         "-m", "--merge-into", metavar="FILE",
         help="Merge the results into this table (created if it does not exist) and write it back. The format is inferred from "
         "the suffix unless --format is given and has to be one that can be read back (not 'table' or 'markdown'). Results are "
-        "identified by molecule, molecular formula, charge, label, basis set, functional, command, property, method, "
-        "multiplicity, symmetry and state. "
+        "identified by molecule, molecular formula, charge, point group, label, basis set, functional, command, property, "
+        "method, multiplicity, irrep and state. "
         "Cannot be combined with -o, --pivot or column selection.",
     )
     parser.add_argument(

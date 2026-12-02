@@ -161,6 +161,11 @@ class TestChargesFromXml(ChargeTestCase):
         step = jobstep("CASSCF", orbitals(42, 2, [2.0] * 21 + [1.000001, 0.999999]))
         self.assertEqual(self.charges([step]), [0])
 
+    def test_formal_charge_of_casscf_without_bug(self):
+        # Newer versions of MULTI count all 44 electrons in state_nelec and formalCharge
+        step = jobstep("CASSCF", orbitals(0, 44, [2.0] * 21 + [1.000001, 0.999999]))
+        self.assertEqual(self.charges([step]), [0])
+
     def test_unusable_orbitals(self):
         self.assertEqual(self.charges([jobstep("RHF-SCF", orbitals(1, 3, [2.0, 0.4]))]), [None])
         self.assertEqual(self.charges([jobstep("UHF-SCF", orbitals(1, 3, [1.0, 1.0], spin="alpha"))]), [None])
