@@ -177,7 +177,7 @@ STANDARD_IRREPS = {
     "Cs": ("a'", "a''"),
     "D2": ("a", "b3", "b2", "b1"),
     "C2v": ("a1", "b1", "b2", "a2"),
-    "C2h": ("ag", "bu", "bg", "au"),
+    "C2h": ("ag", "au", "bu", "bg"),
     "D2h": ("ag", "b3u", "b2u", "b1g", "b1u", "b2g", "b3g", "au"),
 }
 
