@@ -55,7 +55,7 @@ class TestMolproTable(unittest.TestCase):
         self.assertEqual(set(self.table["molecular_formula"]), {"CH", "H2O", "H2O+"})
         # Except for h2o.xml, the test data does not tell the charges
         others = self.table[~self.table["source_path"].str.endswith("h2o.xml")]
-        self.assertTrue(others["charge"].isna().all())
+        self.assertTrue(pd.isna(others["charge"]).all())
 
     def test_charges_of_fixed_multi(self):
         # Molpro 2027.1 reports formalCharge and state_nelec of MULTI in the same way as for RHF
