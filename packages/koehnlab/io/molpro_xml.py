@@ -232,8 +232,10 @@ def _irrep_name(index: Optional[int], point_group: Optional[str], tables: dict) 
 def _charge_from_orbitals(step) -> Optional[int]:
     """Total charge according to the orbitals that the step wrote to the XML file (many steps don't write any).
 
-    The reported formalCharge is the nuclear charge minus the number of electrons "state_nelec" of the orbital set. The latter
-    only counts the active electrons for e.g. CASSCF, hence the total number of electrons is taken from the occupations.
+    The reported formalCharge is the effective nuclear charge (nuclear charge minus the electrons replaced by ECPs) minus the
+    number of electrons "state_nelec" of the orbital set. Older versions of MULTI only count the active electrons in
+    "state_nelec", which makes formalCharge wrong. Hence the total number of electrons is taken from the occupations and
+    formalCharge is corrected by the difference. For files without that bug the difference is zero.
     """
     charges: set = set()
     for molecule in step.findall(_q("molecule")):

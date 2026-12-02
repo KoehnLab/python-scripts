@@ -90,8 +90,8 @@ class TestMolproXmlParser(unittest.TestCase):
 
     def test_find_xml_files(self):
         found = find_xml_files(data_dir)
-        self.assertEqual([os.path.basename(f) for f in found], ["dft_dispersion.xml", "invalid.xml", "multi_step.xml"])
-        self.assertEqual(find_xml_files(found[2]), [found[2]])
+        self.assertEqual([os.path.basename(f) for f in found], ["dft_dispersion.xml", "h2o.xml", "invalid.xml", "multi_step.xml"])
+        self.assertEqual(find_xml_files(found[3]), [found[3]])
 
 
 def _record(job_index=0, elements=(), charge=None):
