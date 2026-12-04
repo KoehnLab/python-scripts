@@ -10,7 +10,7 @@ from koehnlab.io.molpro_table import extract_table
 from koehnlab.io.molpro_xml import parse_molpro_xml
 
 BANNER = " ***  PROGRAM SYSTEM MOLPRO  ***\n"
-DATA_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "molpro_mr")
+DATA_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "molpro_xml")
 
 
 def integrals(nuclear_charge: int) -> str:

@@ -9,7 +9,6 @@ from koehnlab.io.molpro_table import extract_table
 
 from .test_molpro_charge import BANNER, DATA_DIR, ChargeTestCase, integrals, jobstep, section
 
-XML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "molpro_xml")
 MULTI = "MULTI (Direct Multiconfiguration SCF)"
 
 
@@ -173,7 +172,7 @@ class TestActiveSpaceFromOrbitals(ChargeTestCase):
 
     def test_real_xml(self):
         # Molpro 2027.1; agrees with closed,... and occ,... of the input
-        table = extract_table([os.path.join(XML_DIR, "h2o.xml")]).table
+        table = extract_table([os.path.join(DATA_DIR, "h2o.xml")]).table
         casscf = table[table["command"] == "CASSCF"]
         self.assertEqual(list(casscf["active_occ"]), ["2,1,1,0", "2,1,1,0", "3,1,1,0"])
         self.assertEqual(list(casscf["active_space"]), ["CAS(4,4)", "CAS(3,4)", "CAS(6,5)"])

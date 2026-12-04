@@ -22,7 +22,10 @@ COLUMNS = (
 
 # Comma separated numbers of orbitals per irrep
 _ORBITAL_COUNTS = ("active_occ", "inactive_occ")
-_CATEGORICAL = ("molecule", "molecular_formula", "point_group", "active_space", "active_occ", "inactive_occ", "irrep", "label", "basis_set", "functional", "command", "property", "method", "unit")
+_CATEGORICAL = (
+    "molecule", "molecular_formula", "point_group", "active_space", "active_occ", "inactive_occ", "irrep",
+    "label", "basis_set", "functional", "command", "property", "method", "unit",
+)
 _NULLABLE_INT = ("charge", "multiplicity", "state", "job_alerts", "job_index", "step_index")
 
 
