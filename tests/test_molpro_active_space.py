@@ -158,6 +158,15 @@ class TestActiveSpaceFromOrbitals(ChargeTestCase):
     def test_exactly_doubly_occupied_active_orbitals_are_not_recognized(self):
         self.assertEqual(self.spaces(natural_orbitals(("2.0", 1), ("2.0", 1))), [(None, None, None)])
 
+    def test_malformed_orbitals_are_reported(self):
+        for orbital in (("****", 1), ("1.0", "")):
+            with self.subTest(orbital):
+                content = '<molecule><orbitals method="MCSCF"><orbital occupation="%s" symmetryID="%s"/></orbitals></molecule>' % orbital
+                result = self.parse([mcscf_step(content)])
+                self.assertIsNone(result.records[0].active_occ)
+                self.assertIn("invalid orbital data", result.problems[0])
+                self.assertEqual(result.records[0].job_alerts, len(result.problems))
+
     def test_output_takes_precedence(self):
         output = integrals(10) + multi("CASSCF", 4, 4, 3)
         self.assertEqual(self.spaces(natural_orbitals(("2.0", 1), ("1.0", 2)), output), [("CAS(4,4)", "4", "3")])

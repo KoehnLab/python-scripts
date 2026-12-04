@@ -322,6 +322,17 @@ def _mrci_specifies_electrons(input_text: Optional[str]) -> bool:
     )
 
 
+def _from_orbitals(evaluate, result: "ParseResult", step_index: int, command: str, *args):
+    """Evaluates the orbitals of a step; malformed numbers are reported as problem and give None"""
+    try:
+        return evaluate(*args)
+    except ValueError as e:
+        problem = "Step %d (%s): invalid orbital data: %s" % (step_index, command, e)
+        if problem not in result.problems:
+            result.problems.append(problem)
+        return None
+
+
 # Statements of the input that specify the number of electrons, or the charge
 _ELECTRONS_SPEC_REGEX = re.compile(r"\bnelec\s*=|\bwf\s*,\s*(?!sym\b|spin\b|charge\b)[^,;}\s]", re.IGNORECASE)
 _CHARGE_SPEC_REGEX = re.compile(r"\bcharge\s*=", re.IGNORECASE)
@@ -562,13 +573,14 @@ def parse_molpro_xml(path: str) -> ParseResult:
             for message in messages:
                 result.problems.append("Step %d (%s): %s" % (step_index, command, message))
 
-            charge, conflict = charges.charge_of(parent_command is not None, _charge_from_orbitals(step))
+            xml_charge = _from_orbitals(_charge_from_orbitals, result, step_index, command, step)
+            charge, conflict = charges.charge_of(parent_command is not None, xml_charge)
             if conflict:
                 result.problems.append("Step %d (%s): %s" % (step_index, command, conflict))
 
             # The output takes precedence over the occupation numbers
             reported = None if charges.segment is None else charges.segment.active_space
-            reported = reported or _active_space_from_orbitals(step, point_group)
+            reported = reported or _from_orbitals(_active_space_from_orbitals, result, step_index, command, step, point_group)
             active_space = active_spaces.active_space_of(command, parent_command is not None, charge, reported)
 
             for prop in step.findall(_q("property")):
