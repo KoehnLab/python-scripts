@@ -53,6 +53,11 @@ class TestExtractDataScript(unittest.TestCase):
         self.assertEqual(out.splitlines()[0].split()[:3], ["molecule", "molecular_formula", "charge"])
         self.assertIn("Exc. energy", out)
 
+    def test_active_space_is_shown_by_default(self):
+        code, out, _ = self.run_script("-q", MULTI_STEP)
+        self.assertEqual(code, 0)
+        self.assertTrue({"active_space", "active_occ", "inactive_occ"} <= set(out.splitlines()[0].split()))
+
     def test_output_file_format_from_suffix(self):
         self.assertEqual(self.run_script("-q", MULTI_STEP, "-o", self.path("r.csv"))[0], 0)
         self.assertEqual(len(pd.read_csv(self.path("r.csv"), sep=";")), 4)

@@ -8,12 +8,12 @@ done by other modules.
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 import lxml.etree as etree
 
-from .molpro_output import find_output_file, normalize_program, parse_molpro_output, read_output_input
+from .molpro_output import ActiveSpace, find_output_file, normalize_program, parse_molpro_output, read_output_input
 
 MOLPRO_NS = "http://www.molpro.net/schema/molpro-output"
 CML_NS = "http://www.xml-cml.org/schema"
@@ -61,6 +61,11 @@ class Record:
     charge: Optional[int] = None
     # Name of the (abelian) point group used in the step, e.g. "C2v" or "D2h"; "C1" without symmetry
     point_group: Optional[str] = None
+    # Active space of multireference calculations (see _ActiveSpaceTracker): "CAS(<electrons>,<orbitals>)" and the numbers of
+    # active and of doubly occupied orbitals per irrep, e.g. "2,1,1,1"
+    active_space: Optional[str] = None
+    active_occ: Optional[str] = None
+    inactive_occ: Optional[str] = None
     # Filled in by name_molecules()
     molecule: Optional[str] = None
     molecular_formula: Optional[str] = None
@@ -263,6 +268,10 @@ def _charge_from_orbitals(step) -> Optional[int]:
     return charges.pop() if len(charges) == 1 else None
 
 
+# Normalized names of the commands of the MCSCF program
+_MCSCF_COMMANDS = tuple(prefix + name for prefix in ("", "DF-") for name in ("MULTI", "MCSCF", "CASSCF", "CASCI"))
+
+
 # Statements of the input that specify the number of electrons, or the charge
 _ELECTRONS_SPEC_REGEX = re.compile(r"\bnelec\s*=|\bwf\s*,\s*(?!sym\b|spin\b|charge\b)[^,;}\s]", re.IGNORECASE)
 _CHARGE_SPEC_REGEX = re.compile(r"\bcharge\s*=", re.IGNORECASE)
@@ -339,6 +348,8 @@ class _ChargeTracker:
         self.position = 0
         self.current: Optional[int] = None
         self.may_inherit = False
+        # Output segment of the step that was last passed to charge_of(), if it has one
+        self.segment = None
 
     def start_job(self, input_text: Optional[str]) -> None:
         self.current = None
@@ -364,6 +375,7 @@ class _ChargeTracker:
         """Returns (charge or None, description of a contradiction between the sources or None)"""
         # Nested steps (e.g. of geometry optimizations) have no output of their own
         segment = None if nested else self._consume_output()
+        self.segment = segment
         output_charge = None if segment is None else segment.charge
 
         conflict = None
@@ -379,6 +391,49 @@ class _ChargeTracker:
         if output_charge is None and not covered_by_output and not self.may_inherit:
             return None, conflict
         return self.current, conflict
+
+
+class _ActiveSpaceTracker:
+    """Determines the active spaces of the job steps, which have to be passed to active_space_of() in the order of execution"""
+
+    def __init__(self):
+        self.start_job()
+
+    def start_job(self) -> None:
+        # Command -> active spaces (or None) of the steps with this command that are not nested in other steps
+        self.by_command: dict = {}
+        # (active_occ, inactive_occ) -> number of active electrons last reported for these orbital spaces
+        self.electrons: dict = {}
+
+    def active_space_of(self, command: str, nested: bool, reported: Optional[ActiveSpace]) -> Optional[ActiveSpace]:
+        """The active space of a step, given what is reported for the step itself"""
+        command = normalize_program(command)
+        space = reported
+        if space is not None:
+            orbitals = (space.active_occ, space.inactive_occ)
+            if space.electrons is not None:
+                self.electrons[orbitals] = space.electrons
+            # MRCI does not print the number of electrons. For MULTI, a missing number means that it is not unique
+            elif command not in _MCSCF_COMMANDS:
+                space = replace(space, electrons=self.electrons.get(orbitals))
+        if not nested:
+            self.by_command.setdefault(command, set()).add(space)
+        elif space is None:
+            # Nested steps (e.g. of geometry optimizations) have no output of their own. They repeat earlier steps
+            candidates = self.by_command.get(command, set())
+            if len(candidates) == 1:
+                space = next(iter(candidates))
+        return space
+
+
+def _active_space_columns(space: Optional[ActiveSpace]) -> dict:
+    if space is None:
+        return {}
+    return {
+        "active_space": None if space.electrons is None else "CAS(%d,%d)" % (space.electrons, sum(space.active_occ)),
+        "active_occ": ",".join(str(n) for n in space.active_occ),
+        "inactive_occ": ",".join(str(n) for n in space.inactive_occ),
+    }
 
 
 def parse_molpro_xml(path: str) -> ParseResult:
@@ -398,6 +453,8 @@ def parse_molpro_xml(path: str) -> ParseResult:
         if parent_command is None
     ]
     charges = _ChargeTracker(parse_molpro_output(output_file) if output_file else [], commands)
+
+    active_spaces = _ActiveSpaceTracker()
 
     step_index = 0
     for job_index, job in enumerate(tree.getroot().iter(_q("job"))):
@@ -420,6 +477,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
             result.inputs[job_index] = input_text
 
         charges.start_job(input_text)
+        active_spaces.start_job()
         basis_set = None
         functional = None
         elements: tuple = ()
@@ -447,6 +505,9 @@ def parse_molpro_xml(path: str) -> ParseResult:
             charge, conflict = charges.charge_of(parent_command is not None, _charge_from_orbitals(step))
             if conflict:
                 result.problems.append("Step %d (%s): %s" % (step_index, command, conflict))
+
+            reported = None if charges.segment is None else charges.segment.active_space
+            active_space = active_spaces.active_space_of(command, parent_command is not None, reported)
 
             for prop in step.findall(_q("property")):
                 raw_value = prop.get("value", "")
@@ -481,6 +542,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
                         date=job_date,
                         charge=charge,
                         point_group=point_group,
+                        **_active_space_columns(active_space),
                     )
                 )
             step_index += 1

@@ -5,8 +5,9 @@ import unittest
 from typing import Optional
 
 from koehnlab.io.molpro_output import ActiveSpace, parse_molpro_output
+from koehnlab.io.molpro_table import extract_table
 
-from .test_molpro_charge import BANNER, DATA_DIR, ChargeTestCase, section
+from .test_molpro_charge import BANNER, DATA_DIR, ChargeTestCase, integrals, jobstep, section
 
 MULTI = "MULTI (Direct Multiconfiguration SCF)"
 
@@ -69,6 +70,44 @@ class TestActiveSpaceFromOutput(ChargeTestCase):
         segments = parse_molpro_output(os.path.join(DATA_DIR, "casscf_frozen_core.out"))
         expected = ActiveSpace((2,), (15,), 2)
         self.assertEqual([s.active_space for s in segments], [None, expected, expected])
+
+
+def multi(program: str, electrons: int, active: int, closed: int) -> str:
+    return section(program, *orbital_counts(closed_shell=(closed,), active=(active,)), active_electrons(electrons), header=MULTI)
+
+
+def mrci(active: int, core: int, closed: int) -> str:
+    return section("CIC", *orbital_counts(core=(core,), closed_shell=(closed,), active=(active,)), header="CIC (Multireference CI)")
+
+
+class TestActiveSpaceOfSteps(ChargeTestCase):
+    def spaces(self, steps, output: Optional[str]) -> list:
+        records = self.parse(steps, None if output is None else integrals(16) + output).records
+        return [(r.active_space, r.active_occ, r.inactive_occ) for r in records]
+
+    def test_mrci_takes_electrons_of_the_same_orbitals(self):
+        spaces = self.spaces([jobstep("MULTI"), jobstep("CIC"), jobstep("CIC")], multi("MULTI", 2, 2, 7) + mrci(2, 3, 4) + mrci(3, 3, 4))
+        self.assertEqual(spaces, [("CAS(2,2)", "2", "7"), ("CAS(2,2)", "2", "7"), (None, "3", "7")])
+
+    def test_nested_steps_inherit_from_the_same_command(self):
+        optimization = jobstep("OPTG", nested=jobstep("CASSCF"))
+        spaces = self.spaces([jobstep("CASSCF"), optimization], multi("CASSCF", 2, 2, 7) + section("OPTG"))
+        self.assertEqual(spaces, [("CAS(2,2)", "2", "7"), (None, None, None), ("CAS(2,2)", "2", "7")])
+
+    def test_nested_steps_do_not_inherit_if_ambiguous(self):
+        optimization = jobstep("OPTG", nested=jobstep("CASSCF"))
+        output = multi("CASSCF", 2, 2, 7) + multi("CASSCF", 4, 4, 6) + section("OPTG")
+        self.assertEqual(self.spaces([jobstep("CASSCF"), jobstep("CASSCF"), optimization], output)[-1], (None, None, None))
+
+    def test_without_output(self):
+        self.assertEqual(self.spaces([jobstep("CASSCF")], None), [(None, None, None)])
+
+    def test_table(self):
+        # Molpro 2022.2
+        table = extract_table([os.path.join(DATA_DIR, "casscf_frozen_core.xml")]).table
+        self.assertEqual(list(table["active_space"]), ["CAS(2,2)"])
+        self.assertEqual(list(table["active_occ"]), ["2"])
+        self.assertEqual(list(table["inactive_occ"]), ["15"])
 
 
 if __name__ == "__main__":
