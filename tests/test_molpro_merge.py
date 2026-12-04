@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import importlib.util
 import os
 import tempfile
 import unittest
@@ -123,6 +124,8 @@ class TestMerge(unittest.TestCase):
         original = table(record(1.0, active_occ="2", inactive_occ="16,10"), record(2.0, state=2))
         for fmt in ("csv", "json", "xlsx"):
             with self.subTest(fmt), tempfile.TemporaryDirectory() as tmp:
+                if fmt == "xlsx" and not importlib.util.find_spec("openpyxl"):
+                    self.skipTest("openpyxl is not installed")
                 path = os.path.join(tmp, "t." + fmt)
                 write_table(original, path)
                 stored = conform_table(read_table(path))
