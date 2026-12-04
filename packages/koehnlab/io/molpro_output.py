@@ -41,7 +41,7 @@ _TOTAL_REGEXES = (
     re.compile(r"^\s*Number of electrons:\s+(\d+)\s*$"),
     re.compile(r"^\s*electrons\s*=\s*(\d+)\s*$"),
 )
-_ORBITAL_REGEX = re.compile(r"^\s*Number of (core|closed-shell|open-shell|active)\s+orbitals:\s+(\d+)")
+_ORBITAL_REGEX = re.compile(r"^\s*Number of (frozen core|core|closed-shell|open-shell|active)\s+orbitals:\s+(\d+)")
 _ACTIVE_ELECTRONS_REGEX = re.compile(r"^\s*Number of active electrons:\s+(\d+)")
 
 
@@ -100,8 +100,9 @@ class _SegmentData:
             return self.scf or self.total
         closed = self.orbitals.get("closed-shell", set())
         if self._program_is("MULTI "):
-            # The closed-shell orbitals of MULTI include the core orbitals
-            return {2 * c + a for c in closed for a in self.active_electrons}
+            # The closed-shell orbitals of MULTI include the core orbitals, except for frozen ones, which are listed separately
+            frozen = self.orbitals.get("frozen core", {0})
+            return {2 * (f + c) + a for f in frozen for c in closed for a in self.active_electrons}
         if self._program_is("CCSD", "MP2"):
             # Here they do not. The line about core orbitals is omitted if there are none
             core = self.orbitals.get("core", {0})

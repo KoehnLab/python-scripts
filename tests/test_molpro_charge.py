@@ -10,6 +10,7 @@ from koehnlab.io.molpro_table import extract_table
 from koehnlab.io.molpro_xml import parse_molpro_xml
 
 BANNER = " ***  PROGRAM SYSTEM MOLPRO  ***\n"
+DATA_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "molpro_mr")
 
 
 def integrals(nuclear_charge: int) -> str:
@@ -96,6 +97,14 @@ class TestOutputParser(ChargeTestCase):
             "Number of active electrons:   2    Spin symmetry=Singlet   Space symmetry=1",
         )
         self.assertEqual(self.charge(44, "MULTI (Direct Multiconfiguration SCF)", *lines), 0)
+
+    def test_multi_with_frozen_core(self):
+        lines = (
+            "Number of frozen core orbitals:    4 (    4)",
+            "Number of closed-shell orbitals:  11 (   11)",
+            "Number of active electrons:   2    Spin symmetry=Singlet   Space symmetry=1",
+        )
+        self.assertEqual(self.charge(32, "MULTI (Direct Multiconfiguration SCF)", *lines), 0)
 
     def test_different_numbers_of_electrons_are_ambiguous(self):
         lines = (
@@ -195,6 +204,12 @@ class TestChargesFromXml(ChargeTestCase):
 
 
 class TestChargesFromOutput(ChargeTestCase):
+    def test_casscf_with_frozen_core(self):
+        # Molpro 2022.2
+        result = parse_molpro_xml(os.path.join(DATA_DIR, "casscf_frozen_core.xml"))
+        self.assertEqual([r.charge for r in result.records], [0, 0])
+        self.assertEqual(result.problems, [])
+
     def test_charge_changes_within_the_job(self):
         steps = [jobstep("DF-RHF-SCF"), jobstep("DF-CMRCC"), jobstep("DF-RHF-SCF"), jobstep("DF-CMRCC")]
         output = integrals(10) + scf(10) + section("DF-CMRCC", "Number of electrons:  10")
