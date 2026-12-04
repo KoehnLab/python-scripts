@@ -268,6 +268,44 @@ def _charge_from_orbitals(step) -> Optional[int]:
     return charges.pop() if len(charges) == 1 else None
 
 
+def _active_space_from_orbitals(step, point_group: Optional[str]) -> Optional[ActiveSpace]:
+    """Active space according to the occupation numbers of the (natural) orbitals that a MULTI step wrote to the XML file.
+
+    Orbitals that are neither empty nor doubly occupied are active. Hence, active orbitals that happen to be exactly empty or
+    doubly occupied are not recognized as such. Many steps don't write any orbitals.
+    """
+    if step.get("commandset") != "MULTI":
+        return None
+    spaces: set = set()
+    for orbitals in step.findall("%s/%s" % (_q("molecule"), _q("orbitals"))):
+        if orbitals.get("method") != "MCSCF":
+            continue
+        entries = [(o.get("occupation"), o.get("symmetryID")) for o in orbitals.findall(_q("orbital"))]
+        # Separate sets of alpha and beta orbitals are not supported
+        if orbitals.get("spin") in ("alpha", "beta") or not entries or any(None in entry for entry in entries):
+            return None
+        occupations = [(float(occupation), int(irrep)) for occupation, irrep in entries]
+        n_irreps = len(STANDARD_IRREPS.get(point_group or "", ())) or max(irrep for _, irrep in occupations)
+        active = [0] * n_irreps
+        inactive = [0] * n_irreps
+        electrons = 0.0
+        for occupation, irrep in occupations:
+            if not 1 <= irrep <= n_irreps:
+                return None
+            if occupation > 2 - _OCCUPATION_TOLERANCE:
+                inactive[irrep - 1] += 1
+            elif occupation > _OCCUPATION_TOLERANCE:
+                active[irrep - 1] += 1
+                electrons += occupation
+        if not sum(active) or abs(electrons - round(electrons)) > 0.01:
+            return None
+        spaces.add(ActiveSpace(tuple(active), tuple(inactive), round(electrons)))
+    return spaces.pop() if len(spaces) == 1 else None
+
+
+_OCCUPATION_TOLERANCE = 1e-6
+
+
 # Normalized names of the commands of the MCSCF program
 _MCSCF_COMMANDS = tuple(prefix + name for prefix in ("", "DF-") for name in ("MULTI", "MCSCF", "CASSCF", "CASCI"))
 
@@ -506,7 +544,9 @@ def parse_molpro_xml(path: str) -> ParseResult:
             if conflict:
                 result.problems.append("Step %d (%s): %s" % (step_index, command, conflict))
 
+            # The output takes precedence over the occupation numbers
             reported = None if charges.segment is None else charges.segment.active_space
+            reported = reported or _active_space_from_orbitals(step, point_group)
             active_space = active_spaces.active_space_of(command, parent_command is not None, reported)
 
             for prop in step.findall(_q("property")):

@@ -71,7 +71,12 @@ and calculations are not assumed to be neutral. Results with unknown charge are 
 
 ## Active spaces
 
-The active space is taken from the output file, so **keep it next to the XML file** as for the charges. It is reported for the results of
+The active space is taken from the output file, so **keep it next to the XML file** as for the charges. Otherwise, MULTI steps that wrote
+their natural orbitals to the XML file (many don't) get it from the occupation numbers: orbitals that are neither empty nor doubly occupied are
+active. Active orbitals that are exactly empty or doubly occupied are missed this way. Without output file, the steps of other programs have no
+active space, even if they follow such a MULTI step.
+
+It is reported for the results of
 MULTI (CASSCF, CASCI) and of the multireference programs MRCI, CASPT2 (RS2, RS2C), NEVPT2 and CMRCC. Single-reference MRCI or perturbation
 theory with unpaired electrons counts as well, with these as active space. Results of other programs, e.g. open-shell coupled cluster, have none.
 
@@ -79,7 +84,7 @@ theory with unpaired electrons counts as well, with these as active space. Resul
 - `active_space` is empty if the number of electrons is not unique, e.g. for state averaging over different charges. The orbital numbers are
   still given.
 - MRCI does not print the number of electrons. It is taken from an earlier step of the job with the same active and inactive orbitals.
-- Nested steps (e.g. of geometry optimizations) have no output of their own. They get the active space of the earlier steps of the job with
+- Nested steps (e.g. of geometry optimizations) have no output of their own. Unless the occupation numbers tell their active space, they get the active space of the earlier steps of the job with
   the same command, provided that these all agree.
 
 ## Choosing what to extract

@@ -9,6 +9,7 @@ from koehnlab.io.molpro_table import extract_table
 
 from .test_molpro_charge import BANNER, DATA_DIR, ChargeTestCase, integrals, jobstep, section
 
+XML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "data", "molpro_xml")
 MULTI = "MULTI (Direct Multiconfiguration SCF)"
 
 
@@ -108,6 +109,42 @@ class TestActiveSpaceOfSteps(ChargeTestCase):
         self.assertEqual(list(table["active_space"]), ["CAS(2,2)"])
         self.assertEqual(list(table["active_occ"]), ["2"])
         self.assertEqual(list(table["inactive_occ"]), ["15"])
+
+
+def natural_orbitals(*orbitals) -> str:
+    """The orbital dump of a MULTI step, given as (occupation, irrep) pairs"""
+    content = "".join('<orbital occupation="%s" symmetryID="%d"/>' % o for o in orbitals)
+    return '<molecule><orbitals method="MCSCF" spin="closed">%s</orbitals></molecule>' % content
+
+
+def mcscf_step(content: str) -> str:
+    return jobstep("CASSCF", content).replace('command="CASSCF"', 'command="CASSCF" commandset="MULTI"')
+
+
+class TestActiveSpaceFromOrbitals(ChargeTestCase):
+    C2V = '<cml:molecule><cml:symmetry pointGroup="C2v"/></cml:molecule>'
+
+    def spaces(self, orbitals: str, output: Optional[str] = None) -> list:
+        records = self.parse([mcscf_step(self.C2V + orbitals)], output).records
+        return [(r.active_space, r.active_occ, r.inactive_occ) for r in records]
+
+    def test_occupation_numbers(self):
+        orbitals = natural_orbitals(("2.0", 1), ("2.0", 3), ("1.9", 1), ("1.0", 2), ("0.1", 1))
+        self.assertEqual(self.spaces(orbitals), [("CAS(3,3)", "2,1,0,0", "1,0,1,0")])
+
+    def test_exactly_doubly_occupied_active_orbitals_are_not_recognized(self):
+        self.assertEqual(self.spaces(natural_orbitals(("2.0", 1), ("2.0", 1))), [(None, None, None)])
+
+    def test_output_takes_precedence(self):
+        output = integrals(10) + multi("CASSCF", 4, 4, 3)
+        self.assertEqual(self.spaces(natural_orbitals(("2.0", 1), ("1.0", 2)), output), [("CAS(4,4)", "4", "3")])
+
+    def test_real_xml(self):
+        # Molpro 2027.1; agrees with closed,... and occ,... of the input
+        table = extract_table([os.path.join(XML_DIR, "h2o.xml")]).table
+        casscf = table[table["command"] == "CASSCF"]
+        self.assertEqual(list(casscf["active_occ"]), ["2,1,1,0", "2,1,1,0", "3,1,1,0"])
+        self.assertEqual(list(casscf["active_space"]), ["CAS(4,4)", "CAS(3,4)", "CAS(6,5)"])
 
 
 if __name__ == "__main__":
