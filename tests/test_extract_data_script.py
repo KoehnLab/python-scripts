@@ -58,6 +58,15 @@ class TestExtractDataScript(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue({"active_space", "active_occ", "inactive_occ"} <= set(out.splitlines()[0].split()))
 
+    def test_pivot_on_active_space(self):
+        h2o = os.path.join(data_dir, "h2o.xml")
+        for column in ("active_space", "active_occ"):
+            with self.subTest(column):
+                code, out, err = self.run_script(h2o, "--pivot", column, "-o", self.path("p.csv"))
+                self.assertEqual(code, 0, err)
+                header = pd.read_csv(self.path("p.csv"), sep=";").columns
+                self.assertFalse({"active_space", "active_occ", "inactive_occ"} & set(header))
+
     def test_output_file_format_from_suffix(self):
         self.assertEqual(self.run_script("-q", MULTI_STEP, "-o", self.path("r.csv"))[0], 0)
         self.assertEqual(len(pd.read_csv(self.path("r.csv"), sep=";")), 4)

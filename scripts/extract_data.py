@@ -14,6 +14,8 @@ DEFAULT_COLUMNS = [
     "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label", "basis_set",
     "functional", "command", "property", "method", "multiplicity", "irrep", "state", "value", "unit", "job_alerts", "source_path",
 ]
+# These describe the same aspect of a calculation
+ACTIVE_SPACE_COLUMNS = ("active_space", "active_occ", "inactive_occ")
 PIVOT_INDEX = [
     "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label", "functional",
     "command", "property", "method", "multiplicity", "irrep", "state",
@@ -152,7 +154,9 @@ def main(argv=None):
     if args.pivot:
         if args.pivot not in table.columns:
             sys.exit("Cannot pivot on unknown column '%s'. Available columns: %s" % (args.pivot, ", ".join(table.columns)))
-        index = [c for c in PIVOT_INDEX if c != args.pivot]
+        # Pivoting on one of the active space columns has to drop all of them, as otherwise no two values would share a row
+        pivoted = ACTIVE_SPACE_COLUMNS if args.pivot in ACTIVE_SPACE_COLUMNS else (args.pivot,)
+        index = [c for c in PIVOT_INDEX if c not in pivoted]
         # pivot_table drops rows with missing index values (e.g. no functional for wave function methods)
         table = table.astype({c: object for c in index}).fillna({c: "-" for c in index})
         duplicates = int(table.duplicated(subset=index + [args.pivot]).sum())

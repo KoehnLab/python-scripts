@@ -98,7 +98,7 @@ theory with unpaired electrons counts as well, with these as active space. Resul
 | `--nested-steps none\|last\|all` | Steps inside other steps, e.g. the single points of a geometry optimization (default: the last one) |
 | `--keep-errored` | Do not skip job steps that reported an error |
 | `--columns ...` / `--all-columns` | Columns to output |
-| `--pivot COLUMN` | Spread the values of a column over several columns (the first value is kept if results are not unique) |
+| `--pivot COLUMN` | Spread the values of a column over several columns (the first value is kept if results are not unique). Pivoting on one of the active space columns ignores the other two when forming rows |
 
 ## Merging into an existing table
 
