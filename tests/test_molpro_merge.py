@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+import importlib.util
+import os
+import tempfile
 import unittest
 from typing import Any, Optional
 
@@ -7,6 +10,7 @@ import pandas as pd
 
 from koehnlab.io.molpro_table import CONFLICT_POLICIES, KEY_COLUMNS, MergeConflictError, conform_table, merge_tables, to_dataframe
 from koehnlab.io.molpro_xml import Record
+from koehnlab.io.tabular_output import read_table, write_table
 
 
 def record(value, state=1, molecule: Optional[str] = "a", basis_set="vdz", source="run1.xml", date: Optional[str] = "2026-01-01T00:00:00+00:00", **kwargs):
@@ -110,6 +114,23 @@ class TestMerge(unittest.TestCase):
         self.assertEqual(len(merge_tables(table(neutral), table(unknown))), 2)
         with self.assertRaises(MergeConflictError):
             merge_tables(table(neutral), table(record(5.0, molecule=None, molecular_formula="H2O", charge=0)))
+
+    def test_active_space_distinguishes_results(self):
+        small = record(1.0, active_space="CAS(2,2)", active_occ="2", inactive_occ="7")
+        large = record(2.0, active_space="CAS(4,4)", active_occ="4", inactive_occ="6")
+        self.assertEqual(self.values(merge_tables(table(small), table(large))), [1.0, 2.0])
+
+    def test_orbital_counts_survive_storage(self):
+        original = table(record(1.0, active_occ="2", inactive_occ="16,10"), record(2.0, state=2))
+        for fmt in ("csv", "json", "xlsx"):
+            with self.subTest(fmt), tempfile.TemporaryDirectory() as tmp:
+                if fmt == "xlsx" and not importlib.util.find_spec("openpyxl"):
+                    self.skipTest("openpyxl is not installed")
+                path = os.path.join(tmp, "t." + fmt)
+                write_table(original, path)
+                stored = conform_table(read_table(path))
+                self.assertEqual(stored["active_occ"].iloc[0], "2")
+                self.assertEqual(len(merge_tables(stored, original)), 2)
 
     def test_source_does_not_matter_but_basis_set_does(self):
         merged = merge_tables(table(record(1.0)), table(record(2.0, basis_set="vtz")))

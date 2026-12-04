@@ -35,6 +35,8 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 | `molecular_formula` | Molecular (sum) formula of the geometry in Hill order, followed by the charge if there is one: `C3H5`, `C4H6+`, `Cl4Rh-`, `C6H62+` (charge 2+ of C6H6). Empty if the file contains no geometry |
 | `charge` | Total charge, see "Charges" below. Empty if unknown, in which case the formula has no suffix |
 | `point_group` | Abelian point group that Molpro used, capitalized as `C2v`, `D2h`, `D2`. Calculations without symmetry (`nosym`, or a molecule without any) are `C1`. Taken from the XML file; empty if it does not state one |
+| `active_space` | Active space of multireference calculations as `CAS(<electrons>,<orbitals>)`, e.g. `CAS(6,5)`, see "Active spaces" below. Empty for other methods or if unknown |
+| `active_occ`, `inactive_occ` | Numbers of active and of doubly occupied (core and closed-shell) orbitals per irrep, in Molpro's order of the irreps, e.g. `2,1,1,1` and `16,10,10,4`. A single number without symmetry |
 | `label` | Optional text that tells apart calculations of the same molecule and basis set, see "Labels" below. Empty by default |
 | `basis_set`, `functional` | From the `<summary>` of the job step; steps without a summary inherit the value of earlier steps |
 | `command` | Molpro command of the job step. A trailing `-SCF` is dropped (`DF-RHF-SCF` -> `DF-RHF`) unless the input uses the long name |
@@ -67,6 +69,26 @@ Without output file, a change of the charge would go unnoticed. Steps then only 
 The input is never used to determine the value of the charge,
 and calculations are not assumed to be neutral. Results with unknown charge are reported on stderr.
 
+## Active spaces
+
+The active space is taken from the output file, so **keep it next to the XML file** as for the charges. Otherwise, MULTI steps that wrote
+their natural orbitals to the XML file (many don't) get it from the occupation numbers: orbitals that are neither empty nor doubly occupied are
+active. Active orbitals that are exactly empty or doubly occupied are missed this way. Without output file, the steps of other programs have no
+active space, even if they follow such a MULTI step.
+
+It is reported for the results of
+MULTI (CASSCF, CASCI) and of the multireference programs MRCI, CASPT2 (RS2, RS2C), NEVPT2 and CMRCC. Single-reference MRCI or perturbation
+theory with unpaired electrons counts as well, with these as active space. Results of other programs, e.g. open-shell coupled cluster, have none.
+
+- `CAS(n,m)` only gives the numbers of active electrons and orbitals. Restrictions of the CI space (e.g. RAS) are not shown.
+- `active_space` is empty if the number of electrons is not unique, e.g. for state averaging over different charges. The orbital numbers are
+  still given.
+- MRCI does not print the number of electrons. It is taken from earlier steps of the job with the same active and inactive orbitals, if these
+  agree on it and one of them has the same charge. It stays unknown if an MRCI block of the input sets the number of electrons or the charge
+  (`wf,<nelec>,...`, `nelec=`, `charge=`).
+- Nested steps (e.g. of geometry optimizations) have no output of their own. Unless the occupation numbers tell their active space, they get the active space of the earlier steps of the job with
+  the same command, provided that these all agree.
+
 ## Choosing what to extract
 
 | Option | Effect |
@@ -76,7 +98,7 @@ and calculations are not assumed to be neutral. Results with unknown charge are 
 | `--nested-steps none\|last\|all` | Steps inside other steps, e.g. the single points of a geometry optimization (default: the last one) |
 | `--keep-errored` | Do not skip job steps that reported an error |
 | `--columns ...` / `--all-columns` | Columns to output |
-| `--pivot COLUMN` | Spread the values of a column over several columns (the first value is kept if results are not unique) |
+| `--pivot COLUMN` | Spread the values of a column over several columns (the first value is kept if results are not unique). Pivoting on one of the active space columns ignores the other two when forming rows |
 
 ## Merging into an existing table
 
@@ -87,8 +109,8 @@ Results can be collected over time in a storage file instead of re-extracting ev
 extract_data.py path/to/new_calculations --merge-into results.csv
 ```
 
-A result is identified by `molecule`, `molecular_formula`, `charge`, `point_group`, `label`, `basis_set`, `functional`, `command`, `property`,
-`method`, `multiplicity`, `irrep` and `state`. The file it came from does not matter, so several runs of the same calculation count as the same
+A result is identified by `molecule`, `molecular_formula`, `charge`, `point_group`, `active_space`, `active_occ`, `inactive_occ`, `label`,
+`basis_set`, `functional`, `command`, `property`, `method`, `multiplicity`, `irrep` and `state`. The file it came from does not matter, so several runs of the same calculation count as the same
 result. Without a molecule name, calculations on e.g. isomers (same formula and charge) are only told apart if one of the other columns
 differs. If they agree in all of them, they conflict (or are merged into one if the values are equal as well); use labels to keep them apart.
 
@@ -96,7 +118,8 @@ differs. If they agree in all of them, they conflict (or are merged into one if 
 unrelated calculations then count as the same result, such that e.g. `--on-conflict newer` drops all but one of them. Label such results.
 
 Tables written by earlier versions can still be read (the column `formula` is renamed, the numeric column `symmetry` is dropped), but their results lack the charge, point group and irrep and may have a
-formula as molecule name. They are therefore not recognized as identical to new results, so it is best to extract them again.
+formula as molecule name. They are therefore not recognized as identical to new results, so it is best to extract them again. The same applies to multireference
+results of tables without the active space columns.
 
 - Results that already exist with the same value are not added again. Running the same command twice therefore changes nothing.
 - Results with the same identity but a different value are a **conflict**. By default the script aborts with a list of the conflicts and does
@@ -108,7 +131,7 @@ formula as molecule name. They are therefore not recognized as identical to new 
 
 ### Labels
 
-The identity does not contain everything that can differ between calculations, e.g. the active space or the Molpro options. If you run
+The identity does not contain everything that can differ between calculations, e.g. the Molpro options or the starting orbitals. If you run
 such variants for the same molecule and basis set, they show up as conflicts. Give them different **labels** to keep them apart. The label
 is part of the identity and empty by default, so nothing changes if you don't use it.
 
@@ -127,8 +150,8 @@ extract_data.py runs/ --label-from-path '/(active_space|old_data)/' --merge-into
 # Name of the run (the file name without the scheduler ID), e.g. 'ch3_dz_gecco' for 'ch3_dz_gecco.20261119-132252-ab12.xml'
 extract_data.py runs/ --label-from-path '/([^/]+?)\.\d+-\d+[^/]*\.xml$' --merge-into results.csv
 
-# Active space from the input line '{casscf; occ,6,1,4,1; closed,6,1,4,0; ...}'
-extract_data.py runs/ --label-from-input 'occ,([^;}]*)' --merge-into results.csv
+# Number of states from the input line '{casscf; ...; state,3}'
+extract_data.py runs/ --label-from-input 'state,(\d+)' --merge-into results.csv
 ```
 
 Reruns of the same variant have the same label and still conflict, which is what `--on-conflict newer` is for.
@@ -158,7 +181,7 @@ write_table(merge_tables(stored, table, on_conflict="newer"), "results.csv")
 | Module | Purpose |
 |---|---|
 | `molpro_xml` | Parser. Returns plain `Record` objects, no pandas needed. Also names molecules |
-| `molpro_output` | Charges from the text output (`.out`), used by the parser |
+| `molpro_output` | Charges and active spaces from the text output (`.out`), used by the parser |
 | `molpro_extract` | `ExtractionSpec` and `select_records`: which results to keep and how to normalize them |
 | `molpro_table` | `to_dataframe` / `extract_table`: builds the DataFrame |
 | `molpro_table` also | `merge_tables(existing, new, on_conflict)` merges two tables as described above; `conform_table` restores the column types of a table read from a file |

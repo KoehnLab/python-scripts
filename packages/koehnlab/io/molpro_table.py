@@ -15,12 +15,17 @@ from .molpro_extract import ExtractionSpec, select_records
 from .molpro_xml import Record, find_xml_files, name_molecules, parse_molpro_xml
 
 COLUMNS = (
-    "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
-    "method", "multiplicity", "irrep", "state", "value", "unit", "principal", "messages", "job_alerts", "date", "source_path", "job_index",
-    "step_index",
+    "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label",
+    "basis_set", "functional", "command", "property", "method", "multiplicity", "irrep", "state", "value", "unit", "principal", "messages",
+    "job_alerts", "date", "source_path", "job_index", "step_index",
 )
 
-_CATEGORICAL = ("molecule", "molecular_formula", "point_group", "irrep", "label", "basis_set", "functional", "command", "property", "method", "unit")
+# Comma separated numbers of orbitals per irrep
+_ORBITAL_COUNTS = ("active_occ", "inactive_occ")
+_CATEGORICAL = (
+    "molecule", "molecular_formula", "point_group", "active_space", "active_occ", "inactive_occ", "irrep",
+    "label", "basis_set", "functional", "command", "property", "method", "unit",
+)
 _NULLABLE_INT = ("charge", "multiplicity", "state", "job_alerts", "job_index", "step_index")
 
 
@@ -46,7 +51,8 @@ def to_dataframe(records: Iterable[Record]) -> pd.DataFrame:
     """Converts the records into a DataFrame with the columns given by COLUMNS and well-defined dtypes"""
     rows = [
         {
-            "molecule": r.molecule, "molecular_formula": r.molecular_formula, "charge": r.charge, "point_group": r.point_group, "label": r.label,
+            "molecule": r.molecule, "molecular_formula": r.molecular_formula, "charge": r.charge, "point_group": r.point_group,
+            "active_space": r.active_space, "active_occ": r.active_occ, "inactive_occ": r.inactive_occ, "label": r.label,
             "basis_set": r.basis_set, "functional": r.functional,
             "command": r.command, "property": r.property, "method": r.method, "multiplicity": r.multiplicity,
             "irrep": r.irrep, "state": r.state, "value": r.value, "unit": unit_of(r.property),
@@ -94,8 +100,8 @@ def extract_table(paths: Iterable[str], spec: ExtractionSpec = ExtractionSpec())
 # Columns that identify a result. Deliberately excludes the origin (source_path, job_index, step_index, date), so that
 # several runs of the same calculation are recognized as the same result.
 KEY_COLUMNS = (
-    "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
-    "method", "multiplicity", "irrep", "state",
+    "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label", "basis_set",
+    "functional", "command", "property", "method", "multiplicity", "irrep", "state",
 )
 
 CONFLICT_POLICIES = ("error", "newer", "keep-existing", "replace", "keep-both")
@@ -118,6 +124,13 @@ class MergeConflictError(ValueError):
         super().__init__("\n".join(lines))
 
 
+def _orbital_counts(value) -> Optional[str]:
+    """Without symmetry, the orbital counts look like numbers, as which e.g. a CSV file is read back"""
+    if _is_missing(value):
+        return None
+    return str(int(value)) if isinstance(value, (int, float, np.number)) else str(value)
+
+
 def conform_table(frame: pd.DataFrame) -> pd.DataFrame:
     """Brings a table, e.g. one read from a CSV file, into the format created by to_dataframe.
 
@@ -136,6 +149,8 @@ def conform_table(frame: pd.DataFrame) -> pd.DataFrame:
     frame = frame.reindex(columns=list(COLUMNS) + [c for c in frame.columns if c not in COLUMNS])
     for column in _NULLABLE_INT:
         frame[column] = _numeric(frame[column]).astype("Int64")
+    for column in _ORBITAL_COUNTS:
+        frame[column] = pd.Series([_orbital_counts(v) for v in frame[column]], index=frame.index, dtype=object)
     for column in _CATEGORICAL:
         frame[column] = frame[column].astype("category")
     frame["value"] = _numeric(frame["value"]).astype("float64")

@@ -25,8 +25,8 @@ class TestMolproTable(unittest.TestCase):
         self.assertEqual(self.table["principal"].dtype, "bool")
 
     def test_content(self):
-        # 4 rows from multi_step.xml, 4 from h2o.xml and 1 from dft_dispersion.xml; invalid.xml does not contribute
-        self.assertEqual(len(self.table), 9)
+        # 4 rows from multi_step.xml, 4 from h2o.xml and 1 each from dft_dispersion.xml and casscf_frozen_core.xml; invalid.xml does not contribute
+        self.assertEqual(len(self.table), 10)
         cmrcc = self.table[self.table["command"] == "DF-CMRCC"]
         self.assertEqual(list(cmrcc["property"]), ["Total energy", "Exc. energy"])
         self.assertEqual(list(cmrcc["irrep"]), ["a1", "b1"])
@@ -36,10 +36,10 @@ class TestMolproTable(unittest.TestCase):
 
     def test_molecules_and_basis_sets_share_one_table(self):
         # h2o.xml does not name its molecules
-        self.assertEqual(set(self.table["molecule"].dropna()), {"ch", "water"})
-        self.assertEqual(set(self.table["basis_set"]), {"cc-pVDZ", "def2-SVP", "DEF2-TZVP"})
+        self.assertEqual(set(self.table["molecule"].dropna()), {"ch", "water", "C4H8_opt"})
+        self.assertEqual(set(self.table["basis_set"]), {"cc-pVDZ", "cc-pVTZ", "def2-SVP", "DEF2-TZVP"})
         by_molecule = self.table.pivot_table(index="molecule", columns="basis_set", values="value", observed=True)
-        self.assertEqual(by_molecule.shape, (2, 3))
+        self.assertEqual(by_molecule.shape, (3, 4))
 
     def test_date_is_utc_datetime(self):
         dtype = self.table["date"].dtype
@@ -52,9 +52,9 @@ class TestMolproTable(unittest.TestCase):
     def test_charge_and_formula_columns(self):
         self.assertEqual(self.table["charge"].dtype, "Int64")
         self.assertEqual(self.table["molecular_formula"].dtype, "category")
-        self.assertEqual(set(self.table["molecular_formula"]), {"CH", "H2O", "H2O+"})
-        # Except for h2o.xml, the test data does not tell the charges
-        others = self.table[~self.table["source_path"].str.endswith("h2o.xml")]
+        self.assertEqual(set(self.table["molecular_formula"]), {"CH", "H2O", "H2O+", "C4H8"})
+        # Except for h2o.xml and casscf_frozen_core.xml (with its output file), the test data does not tell the charges
+        others = self.table[~self.table["source_path"].str.endswith(("h2o.xml", "casscf_frozen_core.xml"))]
         self.assertTrue(pd.isna(others["charge"]).all())
 
     def test_charges_of_fixed_multi(self):

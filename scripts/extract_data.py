@@ -11,12 +11,14 @@ from koehnlab.io.molpro_table import CONFLICT_POLICIES, conform_table, extract_t
 from koehnlab.io.tabular_output import available_formats, format_for_path, read_table, readable_formats, write_table
 
 DEFAULT_COLUMNS = [
-    "molecule", "molecular_formula", "charge", "point_group", "label", "basis_set", "functional", "command", "property",
-    "method", "multiplicity", "irrep", "state", "value", "unit", "job_alerts", "source_path",
+    "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label", "basis_set",
+    "functional", "command", "property", "method", "multiplicity", "irrep", "state", "value", "unit", "job_alerts", "source_path",
 ]
+# These describe the same aspect of a calculation
+ACTIVE_SPACE_COLUMNS = ("active_space", "active_occ", "inactive_occ")
 PIVOT_INDEX = [
-    "molecule", "molecular_formula", "charge", "point_group", "label", "functional", "command", "property", "method",
-    "multiplicity", "irrep", "state",
+    "molecule", "molecular_formula", "charge", "point_group", "active_space", "active_occ", "inactive_occ", "label", "functional",
+    "command", "property", "method", "multiplicity", "irrep", "state",
 ]
 
 
@@ -49,7 +51,7 @@ def parse_arguments(argv=None):
     parser.add_argument(
         "--label", metavar="TEXT",
         help="Label all results with this text. Labels tell apart calculations of the same molecule and basis set (e.g. different "
-        "active spaces) and are part of the identity of a result when merging",
+        "Molpro options) and are part of the identity of a result when merging",
     )
     parser.add_argument(
         "--label-from-path", metavar="REGEX",
@@ -72,8 +74,8 @@ def parse_arguments(argv=None):
         "-m", "--merge-into", metavar="FILE",
         help="Merge the results into this table (created if it does not exist) and write it back. The format is inferred from "
         "the suffix unless --format is given and has to be one that can be read back (not 'table' or 'markdown'). Results are "
-        "identified by molecule, molecular formula, charge, point group, label, basis set, functional, command, property, "
-        "method, multiplicity, irrep and state. "
+        "identified by molecule, molecular formula, charge, point group, active space (including active and inactive "
+        "orbitals), label, basis set, functional, command, property, method, multiplicity, irrep and state. "
         "Cannot be combined with -o, --pivot or column selection.",
     )
     parser.add_argument(
@@ -152,7 +154,9 @@ def main(argv=None):
     if args.pivot:
         if args.pivot not in table.columns:
             sys.exit("Cannot pivot on unknown column '%s'. Available columns: %s" % (args.pivot, ", ".join(table.columns)))
-        index = [c for c in PIVOT_INDEX if c != args.pivot]
+        # Pivoting on one of the active space columns has to drop all of them, as otherwise no two values would share a row
+        pivoted = ACTIVE_SPACE_COLUMNS if args.pivot in ACTIVE_SPACE_COLUMNS else (args.pivot,)
+        index = [c for c in PIVOT_INDEX if c not in pivoted]
         # pivot_table drops rows with missing index values (e.g. no functional for wave function methods)
         table = table.astype({c: object for c in index}).fillna({c: "-" for c in index})
         duplicates = int(table.duplicated(subset=index + [args.pivot]).sum())

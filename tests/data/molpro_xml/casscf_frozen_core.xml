@@ -1,0 +1,73 @@
+<?xml version="1.0"?>
+<!-- Trimmed output of Molpro 2022.2: CAS(2,2) with frozen core orbitals -->
+<molpro xmlns="http://www.molpro.net/schema/molpro-output"
+  xmlns:xsd="http://www.w3.org/1999/XMLSchema"
+  xmlns:cml="http://www.xml-cml.org/schema"
+  xmlns:stm="http://www.xml-cml.org/schema"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml">
+ <job>
+  <jobstep command="MULTI" commandset="MULTI">
+   <cml:molecule>
+    <cml:symmetry pointGroup="C1">
+    </cml:symmetry>
+    <cml:atomArray>
+     <cml:atom id="a1" elementType="C" x3="-2.5862349402" y3="1.1452590057"
+       z3="-0.736863514E-01"/>
+     <cml:atom id="a2" elementType="C" x3="-1.218514742" y3="0.602571754" z3="-0.71012488E-02"/>
+     <cml:atom id="a3" elementType="H" x3="-3.2343354194" y3="1.6267889478" z3="0.6664912355"/>
+     <cml:atom id="a4" elementType="C" x3="-0.1204592951" y3="1.6558473247" z3="0.2810986846"/>
+     <cml:atom id="a5" elementType="H" x3="-0.9832414278" y3="0.937547565E-01"
+       z3="-0.9627395254"/>
+     <cml:atom id="a6" elementType="H" x3="-1.1659505697" y3="-0.1934361302" z3="0.7690148427"/>
+     <cml:atom id="a7" elementType="C" x3="1.2803635129" y3="1.0423730038" z3="0.3419201705"/>
+     <cml:atom id="a8" elementType="H" x3="-0.1610580066" y3="2.4345095724" z3="-0.500408901"/>
+     <cml:atom id="a9" elementType="H" x3="-0.3508735992" y3="2.1621676917" z3="1.2356286912"/>
+     <cml:atom id="a10" elementType="H" x3="1.3505343432" y3="0.278340719" z3="1.1352428629"/>
+     <cml:atom id="a11" elementType="H" x3="1.5458154544" y3="0.5545805063" z3="-0.6119794359"/>
+     <cml:atom id="a12" elementType="H" x3="2.0445136896" y3="1.8093198484" z3="0.548806975"/>
+    </cml:atomArray>
+   </cml:molecule>
+   <property name="Energy" method="MCSCF" principal="true" stateSymmetry="1" stateNumber="1"
+     value="-156.0493187395"/>
+   <property name="Dipole moment" method="MCSCF" principal="true" stateSymmetry="1"
+     stateNumber="1"
+     value="0.523720116678557 0.371083647521147E-01 0.546551635453573"/>
+   <time start="10:03:29" end="10:04:25" cpu="50.01" system="5.23" real="55.64"/>
+   <storage units="megabyte" memory="0.0" sf="0.0" df="5081.19" eaf="0.0"/>
+   <summary overall_method="MULTI/cc-pVTZ"/>
+  </jobstep>
+  <jobstep command="CMRCC" commandset="CMRCC">
+   <time start="10:04:25" end="12:55:54" cpu="9438.83" system="828.83" real="10289.52"/>
+   <storage units="megabyte" memory="0.0" sf="0.0" df="5081.19" eaf="0.0"/>
+   <summary overall_method="CMRCC/cc-pVTZ"/>
+  </jobstep>
+  <stm:metadataList>
+   <stm:metadata name="dc:date" content="2022-04-15T18:38:34+02:00"/>
+   <stm:metadata name="cmlm:insilico" content="Molpro"/>
+  </stm:metadataList>
+  <platform>
+   <version major="2022" minor="2" SHA="80d2d5c74b3afe5b9fd203e237c0d81ca1845dd6"
+     integer_bits="64" parallelism="serial">
+    2022.2
+    <date year="2022" month="4" day="15" hour="10" minute="3" second="29">
+     2022-04-15T10:03:29
+    </date>
+   </version>
+   <parallel processes="1" nodes="1" all_processes="1" openmp="1"/>
+   <dimensions natom="400" nvalence="500" nvalence_pno="1000" nbasis="12000" nstate="100"
+     nsymm="16" nrec="512" nprim="2" ncol="100"/>
+  </platform>
+  <input>
+   <p>memory,200,m</p>
+   <p>nosym</p>
+   <p>gprint,orbitals,civector</p>
+   <p>basis=cc-pVTZ</p>
+   <p>angstrom</p>
+   <p>geometry=C4H8_opt.xyz</p>
+   <include file="C4H8_opt.xyz"/>
+   <p>{multi;occ,17;closed,15;frozen,4;wf,,sym=1,spin=0}</p>
+   <p>{cmrcc,relax=F,max_en=4,max_res=4,select=T}</p>
+  </input>
+  <diagnostics warnings="0"/>
+ </job>
+</molpro>

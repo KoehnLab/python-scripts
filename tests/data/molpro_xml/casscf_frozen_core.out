@@ -1,0 +1,52 @@
+
+                                         ***  PROGRAM SYSTEM MOLPRO  ***
+
+ NUCLEAR CHARGE:                   32
+
+ PROGRAMS   *        TOTAL       INT
+ CPU TIMES  *        18.22     18.09
+ REAL TIME  *        21.64 SEC
+ DISK USED  *         4.96 GB
+
+ PROGRAM * MULTI (Direct Multiconfiguration SCF)       Authors: P.J. Knowles, H.-J. Werner (1984)
+                                                                D.A. Kreplin, P.J. Knowles, H.-J. Werner (2019)
+
+ Number of frozen core orbitals:    4 (    4)
+ Number of closed-shell orbitals:  11 (   11)
+ Number of active  orbitals:        2 (    2)
+ Number of external orbitals:     215 (  215)
+
+ State symmetry 1
+
+ Number of active electrons:   2    Spin symmetry=Singlet   Space symmetry=1
+ Number of states:             1
+ Number of CSFs:               3   (4 determinants, 4 intermediate states)
+
+ PROGRAMS   *        TOTAL     MULTI       INT
+ CPU TIMES  *        50.01     31.79     18.09
+ REAL TIME  *        55.64 SEC
+ DISK USED  *         4.96 GB
+
+ PROGRAM * CMRCC (Internally contracted multireference coupled-cluster)     Authors: J.A. Black, A. Koehn, 2021
+
+
+ Convergence thresholds:  THRVAR = 1.00D-08  THRDEN = 1.00D-06
+
+ Number of optimized states: 1  Roots:    1
+ Number of reference states: 1  Roots:    1
+
+ Reference symmetry:                   1   Singlet
+ Number of electrons:                 32
+
+ Maximum number of shells:             4
+ Maximum number of spin couplings:     1
+
+ Number of core orbitals:           4 (   4 )
+ Number of closed-shell orbitals:  11 (  11 )
+ Number of active  orbitals:        2 (   2 )
+ Number of external orbitals:     215 ( 215 )
+
+ PROGRAMS   *        TOTAL     CMRCC     MULTI       INT
+ CPU TIMES  *      9488.84   9438.83     31.79     18.09
+ REAL TIME  *     10345.16 SEC
+ DISK USED  *         4.96 GB
