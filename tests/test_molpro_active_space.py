@@ -40,7 +40,7 @@ class TestActiveSpaceFromOutput(ChargeTestCase):
 
     def test_different_numbers_of_electrons(self):
         lines = orbital_counts(closed_shell=(11,), active=(2,)) + (active_electrons(2), active_electrons(1))
-        self.assertEqual(self.active_space(MULTI, *lines), ActiveSpace((2,), (11,), None))
+        self.assertEqual(self.active_space(MULTI, *lines), ActiveSpace((2,), (11,), None, ambiguous=True))
 
     def test_correlation_programs(self):
         lines = ("Number of electrons:                 86",) + orbital_counts(
@@ -82,13 +82,36 @@ def mrci(active: int, core: int, closed: int) -> str:
 
 
 class TestActiveSpaceOfSteps(ChargeTestCase):
-    def spaces(self, steps, output: Optional[str]) -> list:
-        records = self.parse(steps, None if output is None else integrals(16) + output).records
+    def spaces(self, steps, output: Optional[str], input_text: str = "hf") -> list:
+        records = self.parse(steps, None if output is None else integrals(16) + output, input_text).records
         return [(r.active_space, r.active_occ, r.inactive_occ) for r in records]
 
     def test_mrci_takes_electrons_of_the_same_orbitals(self):
         spaces = self.spaces([jobstep("MULTI"), jobstep("CIC"), jobstep("CIC")], multi("MULTI", 2, 2, 7) + mrci(2, 3, 4) + mrci(3, 3, 4))
         self.assertEqual(spaces, [("CAS(2,2)", "2", "7"), ("CAS(2,2)", "2", "7"), (None, "3", "7")])
+
+    def test_mrci_electrons_unknown_if_earlier_steps_disagree(self):
+        output = multi("MULTI", 2, 2, 7) + multi("MULTI", 1, 2, 7) + mrci(2, 3, 4)
+        spaces = self.spaces([jobstep("MULTI"), jobstep("MULTI"), jobstep("CIC")], output)
+        self.assertEqual(spaces[-1], (None, "2", "7"))
+
+    def test_mrci_electrons_unknown_after_ambiguous_multi(self):
+        ambiguous = section("MULTI", *orbital_counts(closed_shell=(7,), active=(2,)), active_electrons(2), active_electrons(1), header=MULTI)
+        steps = [jobstep("MULTI"), jobstep("MULTI"), jobstep("CIC")]
+        self.assertEqual(self.spaces(steps, multi("MULTI", 2, 2, 7) + ambiguous + mrci(2, 3, 4))[-1], (None, "2", "7"))
+
+    def test_mrci_with_own_wavefunction(self):
+        steps = [jobstep("MULTI"), jobstep("CIC")]
+        output = multi("MULTI", 2, 2, 7) + mrci(2, 3, 4)
+        for block in ("{ci;wf,15,1,1}", "{mrci\nwf,charge=1}", "ci;wf,nelec=15"):
+            with self.subTest(block):
+                self.assertEqual(self.spaces(steps, output, "{multi}\n" + block)[-1], (None, "2", "7"))
+        # Setting only symmetry and spin does not change the number of electrons
+        self.assertEqual(self.spaces(steps, output, "{multi;wf,16,1,0}\n{ci;wf,sym=1,spin=0}")[-1], ("CAS(2,2)", "2", "7"))
+
+    def test_mrci_electrons_unknown_for_another_charge(self):
+        output = multi("MULTI", 2, 2, 7) + " SETTING CHARGE         =   1.0\n" + mrci(2, 3, 4)
+        self.assertEqual(self.spaces([jobstep("MULTI"), jobstep("CIC")], output)[-1], (None, "2", "7"))
 
     def test_nested_steps_inherit_from_the_same_command(self):
         optimization = jobstep("OPTG", nested=jobstep("CASSCF"))

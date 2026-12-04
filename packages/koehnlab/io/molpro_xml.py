@@ -306,8 +306,20 @@ def _active_space_from_orbitals(step, point_group: Optional[str]) -> Optional[Ac
 _OCCUPATION_TOLERANCE = 1e-6
 
 
-# Normalized names of the commands of the MCSCF program
-_MCSCF_COMMANDS = tuple(prefix + name for prefix in ("", "DF-") for name in ("MULTI", "MCSCF", "CASSCF", "CASCI"))
+# Input blocks of MRCI, either in braces or on a single line
+_MRCI_BLOCK_REGEX = re.compile(
+    r"\{\s*(?:df-)?(?:mrci|cic?)\b[^}]*\}|^\s*(?:df-)?(?:mrci|cic?)\s*[;,][^{}\n]*$", re.IGNORECASE | re.MULTILINE
+)
+
+
+def _mrci_specifies_electrons(input_text: Optional[str]) -> bool:
+    """Whether an MRCI block of the input sets the number of electrons or the charge of its wavefunction"""
+    if input_text is None:
+        return False
+    text = "\n".join(line.split("!", 1)[0] for line in input_text.splitlines())
+    return any(
+        _ELECTRONS_SPEC_REGEX.search(block) or _CHARGE_SPEC_REGEX.search(block) for block in _MRCI_BLOCK_REGEX.findall(text)
+    )
 
 
 # Statements of the input that specify the number of electrons, or the charge
@@ -437,23 +449,33 @@ class _ActiveSpaceTracker:
     def __init__(self):
         self.start_job()
 
-    def start_job(self) -> None:
+    def start_job(self, input_text: Optional[str] = None) -> None:
+        # MRCI may then treat another number of electrons than the preceding steps
+        self.may_reuse = not _mrci_specifies_electrons(input_text)
         # Command -> active spaces (or None) of the steps with this command that are not nested in other steps
         self.by_command: dict = {}
-        # (active_occ, inactive_occ) -> number of active electrons last reported for these orbital spaces
+        # (active_occ, inactive_occ) -> set of (number of active electrons or None, charge) of the steps reporting these orbital spaces
         self.electrons: dict = {}
 
-    def active_space_of(self, command: str, nested: bool, reported: Optional[ActiveSpace]) -> Optional[ActiveSpace]:
+    def _reused_electrons(self, orbitals: tuple, charge: Optional[int]) -> Optional[int]:
+        """The number of active electrons of earlier steps with these orbital spaces, if they agree and fit the charge"""
+        seen = self.electrons.get(orbitals, set())
+        numbers = {number for number, _ in seen}
+        if not self.may_reuse or len(numbers) != 1 or charge not in {c for _, c in seen}:
+            return None
+        return numbers.pop()
+
+    def active_space_of(self, command: str, nested: bool, charge: Optional[int], reported: Optional[ActiveSpace]) -> Optional[ActiveSpace]:
         """The active space of a step, given what is reported for the step itself"""
         command = normalize_program(command)
         space = reported
         if space is not None:
             orbitals = (space.active_occ, space.inactive_occ)
-            if space.electrons is not None:
-                self.electrons[orbitals] = space.electrons
-            # MRCI does not print the number of electrons. For MULTI, a missing number means that it is not unique
-            elif command not in _MCSCF_COMMANDS:
-                space = replace(space, electrons=self.electrons.get(orbitals))
+            if space.electrons is not None or space.ambiguous:
+                self.electrons.setdefault(orbitals, set()).add((space.electrons, charge))
+            else:
+                # MRCI does not print the number of electrons
+                space = replace(space, electrons=self._reused_electrons(orbitals, charge))
         if not nested:
             self.by_command.setdefault(command, set()).add(space)
         elif space is None:
@@ -515,7 +537,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
             result.inputs[job_index] = input_text
 
         charges.start_job(input_text)
-        active_spaces.start_job()
+        active_spaces.start_job(input_text)
         basis_set = None
         functional = None
         elements: tuple = ()
@@ -547,7 +569,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
             # The output takes precedence over the occupation numbers
             reported = None if charges.segment is None else charges.segment.active_space
             reported = reported or _active_space_from_orbitals(step, point_group)
-            active_space = active_spaces.active_space_of(command, parent_command is not None, reported)
+            active_space = active_spaces.active_space_of(command, parent_command is not None, charge, reported)
 
             for prop in step.findall(_q("property")):
                 raw_value = prop.get("value", "")

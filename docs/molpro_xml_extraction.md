@@ -83,7 +83,9 @@ theory with unpaired electrons counts as well, with these as active space. Resul
 - `CAS(n,m)` only gives the numbers of active electrons and orbitals. Restrictions of the CI space (e.g. RAS) are not shown.
 - `active_space` is empty if the number of electrons is not unique, e.g. for state averaging over different charges. The orbital numbers are
   still given.
-- MRCI does not print the number of electrons. It is taken from an earlier step of the job with the same active and inactive orbitals.
+- MRCI does not print the number of electrons. It is taken from earlier steps of the job with the same active and inactive orbitals, if these
+  agree on it and one of them has the same charge. It stays unknown if an MRCI block of the input sets the number of electrons or the charge
+  (`wf,<nelec>,...`, `nelec=`, `charge=`).
 - Nested steps (e.g. of geometry optimizations) have no output of their own. Unless the occupation numbers tell their active space, they get the active space of the earlier steps of the job with
   the same command, provided that these all agree.
 

@@ -21,6 +21,8 @@ class ActiveSpace:
     inactive_occ: tuple
     # Number of active electrons, None if unknown
     electrons: Optional[int] = None
+    # True if the number is unknown although the program reports on it, e.g. contradicting numbers. It must not be taken from elsewhere then
+    ambiguous: bool = False
 
 
 @dataclass
@@ -154,7 +156,9 @@ class _SegmentData:
         number = electrons.pop() if len(electrons) == 1 else None
         if number is not None and not 0 <= number <= 2 * sum(active):
             number = None
-        return ActiveSpace(active_occ=active, inactive_occ=inactive, electrons=number)
+        # MULTI always prints the number of active electrons, such that it is never to be taken from another step
+        ambiguous = number is None and (multi or bool(electrons))
+        return ActiveSpace(active_occ=active, inactive_occ=inactive, electrons=number, ambiguous=ambiguous)
 
 
 def parse_molpro_output(path: str) -> list:
