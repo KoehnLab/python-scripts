@@ -1,12 +1,13 @@
 """Planning of a sweep: everything that is generated is determined and checked here, before anything is written to disk"""
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .derived import DerivedError, evaluate_derived
 from .expand import expand, inactive_notes
 from .hooks import Hooks
-from .model import Sweep, is_valid_name
+from .model import RESOURCE_OPTIONS, Sweep, is_valid_name
 from .template import invalid_placeholders, placeholders, render
 from .templatedir import TemplateDirectory
 
@@ -38,6 +39,7 @@ class PlannedCase:
     copies: Dict[str, str] = field(default_factory=dict)  # path relative to the case directory -> file that is copied unchanged
     directories: List[str] = field(default_factory=list)  # (empty) subdirectories to create
     executable: List[str] = field(default_factory=list)  # paths of the generated files that get the executable flag
+    resources: Dict[str, str] = field(default_factory=dict)  # the parameters named like RESOURCE_OPTIONS (as text)
     run_script: Optional[str] = None  # path of the run script, if there is one
 
 
@@ -112,7 +114,18 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
         if case_dir in seen:
             problems.append("Several cases would use the directory '%s'" % case_dir)
         seen[case_dir] = 1
-        kept.append(PlannedCase(case_dir, parameters, dict(case.labels)))
+        planned = PlannedCase(case_dir, parameters, dict(case.labels))
+        for key in RESOURCE_OPTIONS:
+            if key in parameters:
+                value = parameters[key]
+                text = str(value)
+                if isinstance(value, bool) or not isinstance(value, (str, int, float)) or not text or text.startswith("-") or re.search(r"\s", text):
+                    problems.append(
+                        "Case '%s': invalid value %r of '%s' (must be text or a number without spaces and not start with '-')" % (case_dir, value, key)
+                    )
+                else:
+                    planned.resources[key] = text
+        kept.append(planned)
     plan.cases = kept
 
     # Rendering
@@ -188,6 +201,6 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
     for _, text in texts:
         used |= placeholders(text)
     all_keys = {key for planned in kept for key in planned.parameters}
-    for key in sorted(all_keys - used):
+    for key in sorted(all_keys - used - set(RESOURCE_OPTIONS)):
         plan.warnings.append("The parameter '%s' is not used in any template" % key)
     return plan

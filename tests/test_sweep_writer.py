@@ -108,6 +108,30 @@ class TestSweepPlan(unittest.TestCase):
         plan = make_plan(spec, input="{{a}}", run=None)
         self.assertTrue(any("clashes" in p for p in plan.problems))
 
+    def test_resources_are_the_parameters_with_reserved_names(self):
+        spec = {
+            "axes": [{"key": "basis", "values": ["dz", "tz"]}, {"key": "cores", "values": [4]}],
+            "derived": {
+                "mem_per_core": {"from": "basis", "table": {"dz": 4, "tz": 8.5}},
+                "walltime": {"from": "basis", "table": {"dz": "2h", "tz": "1d"}},
+            },
+        }
+        plan = make_plan(spec, input="{{basis}}", run=None)
+        self.assertEqual(plan.problems, [])
+        self.assertEqual(plan.cases[0].resources, {"cores": "4", "mem_per_core": "4", "walltime": "2h"})
+        self.assertEqual(plan.cases[1].resources, {"cores": "4", "mem_per_core": "8.5", "walltime": "1d"})
+        self.assertEqual(plan.warnings, [])  # resources need not appear in a template
+
+    def test_resources_that_are_not_defined_are_left_out(self):
+        plan = make_plan({"axes": [{"key": "a", "values": [1]}]}, input="{{a}}", run=None)
+        self.assertEqual(plan.cases[0].resources, {})
+
+    def test_invalid_resource_values(self):
+        for value in ["", "2 h", "-n", True, [1], None]:
+            spec = {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "c", "parameters": {"walltime": value}}]}
+            plan = make_plan(spec, input="{{a}}", run=None)
+            self.assertTrue(any("'walltime'" in p for p in plan.problems), value)
+
     def test_invalid_options(self):
         self.assertTrue(make_plan(basename="a/b").problems)
         self.assertTrue(make_plan(run_script_name="../x").problems)
@@ -167,6 +191,7 @@ class TestSweepWriter(unittest.TestCase):
         self.assertEqual(entry["labels"], {"basis": "cc-pVTZ", "scf": "rhf", "corr": "cic"})
         self.assertEqual(entry["parameters"]["memory"], 800)
         self.assertEqual(entry["parameters"]["scf"], "{rhf; maxit,100}")
+        self.assertEqual(entry["resources"], {})
 
         # The master script really runs all cases
         out = subprocess.run([os.path.join(self.dir, RUN_ALL_NAME)], capture_output=True, text=True)

@@ -7,6 +7,9 @@ from typing import Any, Dict, List, Optional
 # Keys that are provided by the framework itself and can therefore not be used by axes or derived quantities
 BUILTIN_KEYS = ("case_dir", "case_index", "input_file", "basename")
 
+# Parameters with these names are the resources of a case for the job submission (they are mapped to the options of qjob submit)
+RESOURCE_OPTIONS = {"cores": "-n", "nodes": "-N", "mem_per_core": "-m", "walltime": "-t", "queue": "-q", "disk": "--disk"}
+
 KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9._+-]+$")
 

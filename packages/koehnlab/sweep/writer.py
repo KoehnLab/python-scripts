@@ -125,7 +125,12 @@ def write_sweep(plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Op
         # Record the new cases (older entries are kept)
         entries = {entry["case_dir"]: entry for entry in manifest}
         for case in to_create:
-            entries[case.case_dir] = {"case_dir": case.case_dir, "labels": case.labels, "parameters": _jsonable(case.parameters)}
+            entries[case.case_dir] = {
+                "case_dir": case.case_dir,
+                "labels": case.labels,
+                "parameters": _jsonable(case.parameters),
+                "resources": case.resources,
+            }
         with open(os.path.join(out_dir, MANIFEST_NAME), "w", encoding="utf-8") as f:
             json.dump({"cases": list(entries.values())}, f, indent=2)
             f.write("\n")
