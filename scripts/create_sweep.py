@@ -4,8 +4,9 @@
 
 The sweep is described in a JSON file (see docs/sweep.md): a list of axes, each with a number of choices. Every combination of choices is a
 case. For every case a directory with the same name is created that contains the input file generated from the skeleton file (and optionally a
-run script generated from a second skeleton and copies of auxiliary files). In the skeleton files, {{ key }} is replaced by the value of the
-parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index, input_file and basename can be used.
+run script generated from a second skeleton and copies of auxiliary files). Instead of (or in addition to) a single skeleton file, a whole
+template directory can be used (--template-dir), e.g. for programs like TURBOMOLE whose input consists of several files. In the skeleton
+files, {{ key }} is replaced by the value of the parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index, input_file and basename can be used.
 
 The output directory also receives the manifest sweep.json, which records the parameters of every case, and run_all.sh, which runs the run
 scripts of the newly created cases one after the other. Nothing is written if there is any problem with the description or the skeletons.
@@ -16,6 +17,7 @@ from koehnlab.sweep import (
     PlanOptions,
     Templates,
     load_hooks,
+    read_template_directory,
     parse_sweep,
     plan_sweep,
     write_sweep,
@@ -63,7 +65,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--spec", "-s", metavar="PATH", required=True, help="JSON file describing what to vary")
-    parser.add_argument("--skeleton", "-i", metavar="PATH", required=True, help="Skeleton of the input file")
+    parser.add_argument("--skeleton", "-i", metavar="PATH", help="Skeleton of the input file (the file <case directory><input extension>)")
+    parser.add_argument(
+        "--template-dir",
+        "-t",
+        metavar="PATH",
+        help="Template directory (e.g. a TURBOMOLE input): its whole content, including subdirectories, is copied into every case directory. "
+        "{{ key }} is replaced in text files and in the names of files and directories; files that are not UTF-8 text are copied unchanged. "
+        "Can be combined with --skeleton",
+    )
+    parser.add_argument(
+        "--no-render",
+        metavar="PATTERN",
+        action="append",
+        default=[],
+        help="Copy the files of the template directory matching this pattern (shell wildcards, matched against the path relative to "
+        "the template directory and the file name) unchanged. Can be given several times",
+    )
     parser.add_argument(
         "--run-skeleton",
         "-r",
@@ -112,7 +130,17 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     templates: Optional[Templates] = None
     try:
-        templates = Templates(read_text(args.skeleton), read_text(args.run_skeleton) if args.run_skeleton else None)
+        directory = None
+        if args.template_dir is not None:
+            directory, directory_problems = read_template_directory(args.template_dir, args.no_render)
+            problems.extend(directory_problems)
+        elif args.no_render:
+            problems.append("--no-render only makes sense together with --template-dir")
+        if args.skeleton is None and args.template_dir is None:
+            problems.append("Specify --skeleton and/or --template-dir")
+        templates = Templates(
+            read_text(args.skeleton) if args.skeleton else None, read_text(args.run_skeleton) if args.run_skeleton else None, directory
+        )
     except (OSError, UnicodeDecodeError) as e:
         problems.append("Cannot read a skeleton file: %s" % e)
 

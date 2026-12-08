@@ -1,13 +1,14 @@
 # Parameter sweeps
 
 `scripts/create_sweep.py` sets up a series of calculations that only differ in a few parameters, e.g. the same Molpro calculation for several
-basis sets and methods, or a molecule at several bond lengths. From **one skeleton input file** and a **description of what to vary** it creates one
+basis sets and methods, or a molecule at several bond lengths. From **one skeleton input file** (or a whole **template directory**) and a **description of what to vary** it creates one
 directory per combination, each with its own input file (and optionally a run script), plus a record of which parameters belong to which directory.
 
 - [Quick start](#quick-start)
 - [Terms](#terms)
 - [The description file](#the-description-file)
 - [Skeleton files](#skeleton-files)
+- [Template directories](#template-directories)
 - [Derived quantities](#derived-quantities)
 - [Python hooks](#python-hooks)
 - [Output](#output)
@@ -133,6 +134,33 @@ basis={{ basis }}
 The run script skeleton typically starts the calculation or submits it to the queue. It gets the executable flag and the name `--run-script-name`.
 
 
+## Template directories
+
+Some programs need more than one input file, e.g. TURBOMOLE (`control`, `coord`, `basis`, ...). Instead of (or in addition to) a single skeleton
+file, `--template-dir` takes a directory whose complete content is copied into every case directory:
+
+```bash
+create_sweep.py --spec sweep.json --template-dir template --out-dir calculations
+```
+
+with `examples/sweep_turbomole/` as an example (`sweep.json` and the directory `template/`). The rules are the same as for skeleton files:
+
+- In **text files**, `{{ key }}` is replaced as described above. Line endings are kept as they are. TURBOMOLE's `$keywords` are not touched.
+- In the **names of files and directories** `{{ key }}` is replaced as well (`scripts/run_{{functional}}.sh` becomes `scripts/run_pbe.sh`). The result
+  must be a valid name (not empty, not `.` or `..`, no `/`), and two files must not end up with the same path.
+- Files that are not valid UTF-8 text are copied unchanged, as are files matching a `--no-render PATTERN` (shell wildcards, matched against the path
+  relative to the template directory and against the file name; the option can be repeated). Use it for text files that contain `{{` for other reasons.
+- The **executable flag** of files is kept (the rendered file is executable if the template file was), empty subdirectories are created as well.
+- Unknown placeholders are reported together with the file or file name they were found in, and nothing is written.
+
+Together with `--skeleton` the generated input file (`<directory name><--input-extension>`) is written in addition to the template directory's content,
+and a name that is used by both is an error. `--aux-dir` is still available for files that must be copied *without* any substitution, but
+`--template-dir` with `--no-render` can do the same. The order is: auxiliary files, template directory, generated input and run script.
+
+A `--run-skeleton` is optional and only needed for `run_all.sh`: that script runs the run script created from it. Scripts that come from the template
+directory are not run by `run_all.sh`.
+
+
 ## Derived quantities
 
 Simple relations such as resource estimates can be given in the description, in `"derived"`. Every entry defines a new parameter that can be used
@@ -191,9 +219,9 @@ calculations/
     sweep.json                       manifest
     run_all.sh                       runs the new cases (only if run scripts exist)
     calc_cc-pVDZ_rhf_ccsd/
-        calc_cc-pVDZ_rhf_ccsd.inp    input file (<directory name><--input-extension>)
+        calc_cc-pVDZ_rhf_ccsd.inp    input file (if --skeleton was given; <directory name><--input-extension>)
         run                          run script (executable, if --run-skeleton was given)
-        ...                          copies of the files of --aux-dir (also subdirectories)
+        ...                          the content of --template-dir (rendered) and of --aux-dir (also subdirectories)
 ```
 
 `sweep.json` contains one entry per case with the directory, the chosen names (`labels`) and all `parameters`. It makes it possible to assign
@@ -221,16 +249,18 @@ a choice was changed) or they are not in the manifest, a warning is printed, but
 ## Command line reference
 
 ```
-create_sweep.py --spec PATH --skeleton PATH [--run-skeleton PATH] [--aux-dir PATH] [--hooks PATH] [--out-dir PATH]
+create_sweep.py --spec PATH [--skeleton PATH] [--template-dir PATH [--no-render PATTERN ...]] [--run-skeleton PATH] [--aux-dir PATH] [--hooks PATH] [--out-dir PATH]
                 [--basename NAME] [--input-extension EXT] [--run-script-name NAME] [--extend] [--dry-run]
 ```
 
 | Option | Meaning |
 | --- | --- |
 | `--spec`, `-s` | The JSON description (required) |
-| `--skeleton`, `-i` | Skeleton of the input file (required) |
+| `--skeleton`, `-i` | Skeleton of the input file |
+| `--template-dir`, `-t` | Template directory that is copied (with substitution) into every case directory. At least one of `--skeleton` and `--template-dir` is required |
+| `--no-render` | Copy template directory files matching this pattern unchanged (repeatable) |
 | `--run-skeleton`, `-r` | Skeleton of the run script |
-| `--aux-dir` | Directory whose contents are copied (recursively) into every case directory before the generated files are written |
+| `--aux-dir` | Directory whose contents are copied unchanged (recursively) into every case directory before anything else is written |
 | `--hooks` | Python file with `derive` and/or `exclude` |
 | `--out-dir`, `-o` | Directory in which the case directories are created (default: `.`) |
 | `--basename` | Prefix of the case directory names |
@@ -250,7 +280,7 @@ The script is a thin wrapper around `koehnlab.sweep`:
 from koehnlab.sweep import parse_sweep, plan_sweep, write_sweep, Templates, PlanOptions
 
 sweep, problems = parse_sweep({"axes": [{"key": "basis", "values": ["cc-pVDZ", "cc-pVTZ"]}]})
-plan = plan_sweep(sweep, Templates("basis={{ basis }}"), PlanOptions(basename="calc"))
+plan = plan_sweep(sweep, Templates("basis={{ basis }}"), PlanOptions(basename="calc"))  # template directory: Templates(directory=read_template_directory(path)[0])
 print([case.case_dir for case in plan.cases])  # ['calc_cc-pVDZ', 'calc_cc-pVTZ']
 assert not problems and not plan.problems
 # write_sweep(plan, "calculations")
@@ -268,4 +298,5 @@ can also be created directly in Python instead of from JSON.
 - Cases are identified by their directory name, which is the concatenation of the choice names: renaming a choice creates new directories.
 - Directories of cases that were removed from the description are never deleted.
 - `run_all.sh` runs the cases sequentially; run in parallel by submitting the cases to a queue in the run script.
+- Template directories: symbolic links are followed (their content is copied) and of the file modes only the executable flag is kept.
 - Template substitution is textual: there are no conditionals or loops in the skeletons. Use a derived quantity or a hook to compute the text.

@@ -108,9 +108,15 @@ def write_sweep(plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Op
             os.mkdir(path)
             if aux_dir is not None:
                 shutil.copytree(aux_dir, path, dirs_exist_ok=True)
+            for sub in case.directories:
+                os.makedirs(os.path.join(path, sub), exist_ok=True)
+            for name, source in case.copies.items():
+                os.makedirs(os.path.dirname(os.path.join(path, name)), exist_ok=True)
+                shutil.copy2(source, os.path.join(path, name))
             for name, content in case.files.items():
                 file_path = os.path.join(path, name)
-                with open(file_path, "w", encoding="utf-8") as f:
+                os.makedirs(os.path.dirname(file_path), exist_ok=True)
+                with open(file_path, "w", encoding="utf-8", newline="") as f:
                     f.write(content)
                 if name in case.executable:
                     os.chmod(file_path, os.stat(file_path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -124,7 +130,7 @@ def write_sweep(plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Op
             json.dump({"cases": list(entries.values())}, f, indent=2)
             f.write("\n")
 
-        runnable = [(case.case_dir, case.executable[0]) for case in to_create if case.executable]
+        runnable = [(case.case_dir, case.run_script) for case in to_create if case.run_script]
         if runnable:
             path = os.path.join(out_dir, RUN_ALL_NAME)
             with open(path, "w", encoding="utf-8") as f:

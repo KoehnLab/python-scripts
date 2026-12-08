@@ -1,0 +1,9 @@
+$title
+{{ functional }} / {{ basis }}
+$symmetry c1
+$atoms
+    basis = he {{ basis }}
+$scfconv {{ scfconv }}
+$dft
+    functional {{ functional }}
+$end

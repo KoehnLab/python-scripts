@@ -8,14 +8,17 @@ from .expand import expand
 from .hooks import Hooks
 from .model import Sweep, is_valid_name
 from .template import placeholders, render
+from .templatedir import TemplateDirectory
 
 
 @dataclass
 class Templates:
-    """The texts from which the files of every case are generated. The run script is optional"""
+    """What the files of every case are generated from: the text of the input file, the text of a run script and a template directory
+    (all optional, but there has to be something)"""
 
-    input: str
+    input: Optional[str] = None
     run_script: Optional[str] = None
+    directory: Optional[TemplateDirectory] = None
 
 
 @dataclass
@@ -30,8 +33,11 @@ class PlannedCase:
     case_dir: str
     parameters: Dict[str, Any]  # the values of the axes plus derived quantities (but not the built-in keys)
     labels: Dict[str, str]  # the chosen name per axis key
-    files: Dict[str, str] = field(default_factory=dict)  # file name -> content
-    executable: List[str] = field(default_factory=list)  # names of the files that get the executable flag
+    files: Dict[str, str] = field(default_factory=dict)  # path relative to the case directory -> content
+    copies: Dict[str, str] = field(default_factory=dict)  # path relative to the case directory -> file that is copied unchanged
+    directories: List[str] = field(default_factory=list)  # (empty) subdirectories to create
+    executable: List[str] = field(default_factory=list)  # paths of the generated files that get the executable flag
+    run_script: Optional[str] = None  # path of the run script, if there is one
 
 
 @dataclass
@@ -107,26 +113,68 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
     plan.cases = kept
 
     # Rendering
-    texts: List[Tuple[str, str]] = [("input", templates.input)]
+    if templates.input is None and templates.directory is None:
+        problems.append("There is nothing to generate: neither an input skeleton nor a template directory was given")
+    texts: List[Tuple[str, str]] = []  # (description, text) of everything that is rendered, for the check of unused parameters
+    if templates.input is not None:
+        texts.append(("input template", templates.input))
     if templates.run_script is not None:
-        texts.append(("run script", templates.run_script))
+        texts.append(("run script template", templates.run_script))
+    directory = templates.directory or TemplateDirectory()
+    for template_file in directory.files:
+        if template_file.text is not None:
+            texts.append(("template file '%s'" % template_file.path, template_file.text))
     unknown: Dict[Tuple[str, str], List[str]] = {}
     for index, planned in enumerate(kept):
         input_file = planned.case_dir + options.input_extension
         values = dict(planned.parameters)
         values.update(case_dir=planned.case_dir, case_index=index, input_file=input_file, basename=options.basename)
-        for label, text in texts:
+        taken: Set[str] = set()
+
+        def claim(path: str) -> None:
+            if path in taken:
+                problems.append("Case '%s': several files would be written to '%s'" % (planned.case_dir, path))
+            taken.add(path)
+
+        def render_path(path: str) -> str:
+            parts = []
+            for part in path.split("/"):
+                rendered, unknown_keys = render(part, values)
+                for key in unknown_keys:
+                    unknown.setdefault(("name '%s'" % path, key), []).append(planned.case_dir)
+                if rendered in ("", ".", "..") or "/" in rendered or "\0" in rendered:
+                    problems.append("Case '%s': the name '%s' becomes the invalid path component '%s'" % (planned.case_dir, path, rendered))
+                parts.append(rendered)
+            return "/".join(parts)
+
+        def render_text(label: str, text: str) -> str:
             rendered, unknown_keys = render(text, values)
             for key in unknown_keys:
                 unknown.setdefault((label, key), []).append(planned.case_dir)
-            if label == "input":
-                planned.files[input_file] = rendered
+            return rendered
+
+        for sub in directory.directories:
+            planned.directories.append(render_path(sub))
+        for template_file in directory.files:
+            target = render_path(template_file.path)
+            claim(target)
+            if template_file.text is None:
+                planned.copies[target] = template_file.source
             else:
-                planned.files[options.run_script_name] = rendered
-                planned.executable.append(options.run_script_name)
+                planned.files[target] = render_text("template file '%s'" % template_file.path, template_file.text)
+                if template_file.executable:
+                    planned.executable.append(target)
+        if templates.input is not None:
+            claim(input_file)
+            planned.files[input_file] = render_text("input template", templates.input)
+        if templates.run_script is not None:
+            claim(options.run_script_name)
+            planned.files[options.run_script_name] = render_text("run script template", templates.run_script)
+            planned.executable.append(options.run_script_name)
+            planned.run_script = options.run_script_name
     for (label, key), dirs in unknown.items():
         problems.append(
-            "The %s template uses '{{ %s }}', which is not defined for %s" % (label, key, "all cases" if len(dirs) == len(kept) else "%d case(s), e.g. '%s'" % (len(dirs), dirs[0]))
+            "The %s uses '{{ %s }}', which is not defined for %s" % (label, key, "all cases" if len(dirs) == len(kept) else "%d case(s), e.g. '%s'" % (len(dirs), dirs[0]))
         )
 
     used: Set[str] = set()
