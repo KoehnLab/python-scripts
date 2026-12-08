@@ -62,10 +62,10 @@ class TestRender(unittest.TestCase):
         first = text.split("# mem_per_core=4, walltime=2h: 2 case(s)\n")[1].split("\n#")[0].replace(" \\\n    ", " ")
         self.assertEqual(
             first.strip(),
-            'qjob submit -m 4 -t 2h -j calc_1 --array 1-2%3 "$@" --stage sweep_task.sh --stage dz_a --stage dz_b command -- ./sweep_task.sh dz_a dz_b',
+            'qjob submit -m 4 -t 2h -j calc_1 --array 1-2%3 "$@" command --stage sweep_task.sh --stage dz_a --stage dz_b -- ./sweep_task.sh dz_a dz_b',
         )
         # A group with a single case is no array
-        self.assertIn('qjob submit -m 8 -t 1d -j calc_3 "$@" --stage sweep_task.sh --stage qz_a command -- ./sweep_task.sh qz_a', text.replace(" \\\n    ", " "))
+        self.assertIn('qjob submit -m 8 -t 1d -j calc_3 "$@" command --stage sweep_task.sh --stage qz_a -- ./sweep_task.sh qz_a', text.replace(" \\\n    ", " "))
 
     def test_single_group_keeps_the_job_name_and_long_lines_are_wrapped(self):
         sweep, _ = parse_sweep({"axes": [{"key": "n", "range": {"start": 1, "stop": 60, "step": 1}}]})
@@ -120,7 +120,7 @@ class TestWriteSubmit(unittest.TestCase):
         self.assertEqual(
             calls[0],
             ["submit", "-m", "4", "-t", "2h", "-j", "calc_1", "--array", "1-2%2", "-c", "justus2", "--dry-run",
-             "--stage", "sweep_task.sh", "--stage", "dz_a", "--stage", "dz_b", "command", "--", "./sweep_task.sh", "dz_a", "dz_b"],
+             "command", "--stage", "sweep_task.sh", "--stage", "dz_a", "--stage", "dz_b", "--", "./sweep_task.sh", "dz_a", "dz_b"],
         )
 
     def test_the_task_script_runs_the_selected_case_in_its_directory(self):

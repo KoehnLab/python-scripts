@@ -111,6 +111,35 @@ class TestCreateSweepScript(unittest.TestCase):
         self.assertIn("Created 1 case(s)", out)
         self.assertIn("Skipped 2 existing", out)
 
+    def test_submit_script_options(self):
+        code, out, err = self.run_script("-s", SPEC, "-i", SKELETON, "-r", RUN, "-o", self.out, "--basename", "calc", "--max-running", "2")
+        self.assertEqual(code, 0, err)
+        self.assertIn("submit_all.sh", out)
+        with open(os.path.join(self.out, "submit_all.sh")) as f:
+            content = f.read().replace(" \\\n    ", " ")
+        self.assertEqual(len([l for l in content.splitlines() if l.startswith("qjob submit")]), 3)  # one array per basis set (the memory differs)
+        self.assertIn("-m 4 -t 2h -j calc_1 --array 1-4%2 ", content)
+        self.assertTrue(os.access(os.path.join(self.out, "sweep_task.sh"), os.X_OK))
+
+        # --job-name, and --no-submit-script
+        out2 = os.path.join(self.dir, "out2")
+        self.run_script("-s", SPEC, "-i", SKELETON, "-r", RUN, "-o", out2, "--job-name", "study")
+        with open(os.path.join(out2, "submit_all.sh")) as f:
+            self.assertIn("-j study_1 ", f.read())
+        out3 = os.path.join(self.dir, "out3")
+        code, out, _ = self.run_script("-s", SPEC, "-i", SKELETON, "-r", RUN, "-o", out3, "--no-submit-script")
+        self.assertEqual(code, 0)
+        self.assertNotIn("submit_all.sh", os.listdir(out3))
+        self.assertNotIn("qjob", out)
+
+    def test_no_submit_script_without_run_skeleton_and_dry_run_lists_the_arrays(self):
+        self.assertEqual(self.run_script("-s", SPEC, "-i", SKELETON, "-o", self.out)[0], 0)
+        self.assertNotIn("submit_all.sh", os.listdir(self.out))
+        code, out, _ = self.run_script("-s", SPEC, "-i", SKELETON, "-r", RUN, "-n")
+        self.assertEqual(code, 0)
+        self.assertIn("Job arrays in submit_all.sh: 4 x mem_per_core=4, walltime=2h; 4 x mem_per_core=8, walltime=8h; 2 x mem_per_core=20, walltime=1d", out)
+        self.assertEqual(self.run_script("-s", SPEC, "-i", SKELETON, "-r", RUN, "--max-running", "0")[0], 2)
+
     def test_all_option_ignores_inactive_markings(self):
         spec = self.write("spec.json", json.dumps({"axes": [{"key": "a", "values": [1, 2, 3], "inactive": ["3"]}]}))
         skeleton = self.write("skel.txt", "{{ a }}")

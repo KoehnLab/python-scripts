@@ -8,7 +8,7 @@ import re
 import tempfile
 import unittest
 
-from koehnlab.sweep import PlanOptions, Templates, load_hooks, parse_sweep, plan_sweep, write_sweep
+from koehnlab.sweep import PlanOptions, Templates, describe_resources, group_by_resources, load_hooks, parse_sweep, plan_sweep, write_sweep
 
 docs_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "docs")
 examples_dir = os.path.join(docs_dir, "examples")
@@ -64,6 +64,18 @@ class TestSweepDocs(unittest.TestCase):
         sweep, _ = parse_sweep(json.loads(block))
         plan = plan_sweep(sweep, Templates("{{ basis }} {{ ecp }} {{ heavy_atom }}"))
         self.assertEqual([next(iter(c.files.values())) for c in plan.cases], ["def2-SVP none Zn", "def2-TZVP ecp60mdf Hg"])
+
+
+    def test_qjob_resources_example(self):
+        text = read(os.path.join(docs_dir, "sweep.md"))
+        block = next(b for b in re.findall(r"```json\n(.*?)```", text, re.S) if '"walltime"' in b)
+        sweep, problems = parse_sweep(json.loads(block))
+        self.assertEqual(problems, [])
+        plan = plan_sweep(sweep, Templates("x", "#!/bin/sh\n"))
+        self.assertEqual(plan.problems, [])
+        groups = group_by_resources(plan.cases)
+        self.assertEqual([len(g.cases) for g in groups], [2, 2, 1, 1])
+        self.assertEqual(describe_resources(groups[3].resources), "mem_per_core=20, walltime=3d")
 
 
 if __name__ == "__main__":

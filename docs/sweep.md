@@ -12,6 +12,7 @@ directory per combination, each with its own input file (and optionally a run sc
 - [Template directories](#template-directories)
 - [Derived quantities](#derived-quantities)
 - [Python hooks](#python-hooks)
+- [Submitting with qjob](#submitting-with-qjob)
 - [Output](#output)
 - [Extending a sweep](#extending-a-sweep)
 - [Command line reference](#command-line-reference)
@@ -244,12 +245,88 @@ def exclude(parameters):
 An exception in a hook is reported as a problem of the case concerned. See `examples/sweep_hooks.py`.
 
 
+## Submitting with qjob
+
+Sweeps are made for [job arrays](https://en.wikipedia.org/wiki/Job_array), and `create_sweep.py` prepares the submission with `qjob` for you
+(it never submits anything itself). With a run script (`--run-skeleton`), the output directory also gets `submit_all.sh`:
+
+```bash
+create_sweep.py --spec sweep.json --skeleton skeleton.inp --run-skeleton run.sh --out-dir calculations --basename calc
+calculations/submit_all.sh                  # submit all new cases
+calculations/submit_all.sh --dry-run        # only show the job scripts that qjob would submit
+calculations/submit_all.sh -c justus2 -q short   # arguments are passed on to qjob submit
+```
+
+**Run script:** it is run by qjob's `command` application inside the case directory (`sweep_task.sh` changes into it), so it can use the input file
+by name and the job's environment: `$QJOB_NPROCS`, `$QJOB_SCRATCH` (a scratch directory of the task), `$QJOB_ARRAY_INDEX`. Everything that
+qjob would do for you in an application like `molpro` (derive the memory from the input, name the output files) has to be done by the run script
+itself, e.g. (`run.sh`, a [skeleton](#skeleton-files) like any other):
+
+```text
+#!/usr/bin/env bash
+molpro -n "$QJOB_NPROCS" -d "$QJOB_SCRATCH" -W . {{ input_file }}
+```
+
+**Resources:** all tasks of a job array have the same resources, so the cases are *grouped*: the cases with the same resources form one array
+(a group of a single case is submitted as an ordinary job). The resources of a case are the parameters with these reserved names, if the case has
+them; they become the corresponding options of `qjob submit`:
+
+| Parameter | qjob option | Example |
+| --- | --- | --- |
+| `cores` | `-n` | `8` |
+| `nodes` | `-N` | `2` |
+| `mem_per_core` | `-m` (GiB) | `4` |
+| `walltime` | `-t` | `2h`, `1d`, `1h30m` |
+| `queue` | `-q` | `short` |
+| `disk` | `--disk` (GiB) | `100` |
+
+Like all parameters they come from axes, [derived quantities](#derived-quantities) or [hooks](#python-hooks), so the demands can be inferred from the
+other parameters:
+
+```json
+{
+  "axes": [
+    {"key": "basis", "values": ["cc-pVDZ", "cc-pVTZ", "cc-pVQZ"]},
+    {"key": "method", "values": ["ccsd", "ccsd_t"]}
+  ],
+  "derived": {
+    "mem_per_core": {"from": "basis", "table": {"cc-pVDZ": 4, "cc-pVTZ": 8, "cc-pVQZ": 20}},
+    "walltime": {"rules": [
+      {"when": {"method": "ccsd_t", "basis": "cc-pVQZ"}, "value": "3d"},
+      {"when": {"basis": "cc-pVQZ"}, "value": "1d"},
+      {"when": {"basis": "cc-pVTZ"}, "value": "8h"},
+      {"value": "2h"}
+    ]}
+  }
+}
+```
+
+The values must be what qjob expects (`walltime` text such as `2h` or `1d`, not a bare number of hours). The example gives four groups: the
+two `cc-pVDZ` cases and the two `cc-pVTZ` cases are one job array each, and the two `cc-pVQZ` cases differ in their walltime, so they are submitted as
+ordinary jobs (an array needs at least two tasks). Cases without a reserved parameter get the defaults of qjob and the cluster. What applies to all cases (the cluster `-c`, the number of cores
+`-n`, ...) is passed to `submit_all.sh`, or edit the script; `--dry-run` of `create_sweep.py` shows the arrays that will be created. The parameters are
+also usable in the skeletons (e.g. `-m {{ mem_per_core }}`), and they don't give an "unused parameter" warning. A resource value must be text or a
+number without spaces and not start with `-`.
+
+**Details:**
+
+- `--job-name` (default: `--basename`, else `sweep`) is the name of the jobs, followed by `_1`, `_2`, ... if there are several arrays.
+  `--max-running N` limits the tasks of each array that run at once. `--no-submit-script` suppresses the files.
+- Like `run_all.sh`, `submit_all.sh` only covers the cases created by this run of `create_sweep.py` and is replaced by the next one. With
+  `--extend` you thus submit exactly the cases you have added. The case directories are written into the script, so batches don't interfere even
+  if an earlier array is still waiting in the queue.
+- `qjob list` and `qjob status` show the progress of the arrays. The output of qjob (`<job>.<tag>.<index>.console_out`) is in the output
+  directory, the results of the calculations stay in their case directories (also on remote clusters, where the case directories are `--stage`d).
+- Arrays need a scheduler that supports them (PBS, SLURM). Which cases failed is shown by `qjob status`; to rerun some of them, remove their
+  directories (or all of them) and create them again with `--extend`, or run their run scripts by hand.
+
 ## Output
 
 ```
 calculations/
     sweep.json                       manifest
-    run_all.sh                       runs the new cases (only if run scripts exist)
+    run_all.sh                       runs the new cases one after the other (only if run scripts exist)
+    submit_all.sh, sweep_task.sh     submit the new cases to qjob as job arrays (only if run scripts exist)
     calc_cc-pVDZ_rhf_ccsd/
         calc_cc-pVDZ_rhf_ccsd.inp    input file (if --skeleton was given; <directory name><--input-extension>)
         run                          run script (executable, if --run-skeleton was given)
@@ -282,7 +359,8 @@ a choice was changed) or they are not in the manifest, a warning is printed, but
 
 ```
 create_sweep.py --spec PATH [--skeleton PATH] [--template-dir PATH [--no-render PATTERN ...]] [--run-skeleton PATH] [--aux-dir PATH] [--hooks PATH] [--out-dir PATH]
-                [--basename NAME] [--input-extension EXT] [--run-script-name NAME] [--extend] [--all] [--dry-run]
+                [--basename NAME] [--input-extension EXT] [--run-script-name NAME] [--job-name NAME] [--max-running N] [--no-submit-script]
+                [--extend] [--all] [--dry-run]
 ```
 
 | Option | Meaning |
@@ -298,6 +376,9 @@ create_sweep.py --spec PATH [--skeleton PATH] [--template-dir PATH [--no-render 
 | `--basename` | Prefix of the case directory names |
 | `--input-extension` | Extension of the input files including the period (default: `.inp`) |
 | `--run-script-name` | Name of the run scripts (default: `run`) |
+| `--job-name` | Name of the qjob jobs in `submit_all.sh` (default: `--basename`, else `sweep`) |
+| `--max-running` | Run at most this many tasks of each job array at once |
+| `--no-submit-script` | Don't write `submit_all.sh` and `sweep_task.sh` |
 | `--extend` | Keep existing case directories and only create the missing ones |
 | `--all` | Ignore `active`/`inactive` markings in the description and create all cases |
 | `--dry-run`, `-n` | Only list the cases and parameters |
@@ -330,6 +411,6 @@ can also be created directly in Python instead of from JSON.
 - Only the full grid with conditions is supported. Axes cannot be varied "in lock-step" other than by linking parameters with `set`.
 - Cases are identified by their directory name, which is the concatenation of the choice names: renaming a choice creates new directories.
 - Directories of cases that were removed from the description are never deleted.
-- `run_all.sh` runs the cases sequentially; run in parallel by submitting the cases to a queue in the run script.
+- `run_all.sh` runs the cases sequentially; use `submit_all.sh` (qjob job arrays) to run them in parallel. Other queueing systems than qjob are not supported by the generated scripts.
 - Template directories: symbolic links are followed (their content is copied) and of the file modes only the executable flag is kept.
 - Template substitution is textual: there are no conditionals or loops in the skeletons. Use a derived quantity or a hook to compute the text.

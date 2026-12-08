@@ -9,13 +9,17 @@ template directory can be used (--template-dir), e.g. for programs like TURBOMOL
 files, {{ key }} is replaced by the value of the parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index, input_file and basename can be used.
 
 The output directory also receives the manifest sweep.json, which records the parameters of every case, and run_all.sh, which runs the run
-scripts of the newly created cases one after the other. Nothing is written if there is any problem with the description or the skeletons.
+scripts of the newly created cases one after the other. If the cases have run scripts, it also receives submit_all.sh, which submits the new
+cases to qjob as job arrays (one array per group of cases with the same resources; see docs/sweep.md). Nothing is written if there is any problem with the description or the skeletons.
 """
 
 from koehnlab.sweep import (
     MANIFEST_NAME,
     PlanOptions,
+    SubmitOptions,
     Templates,
+    describe_resources,
+    group_by_resources,
     load_hooks,
     read_template_directory,
     parse_sweep,
@@ -51,6 +55,13 @@ and a skeleton file using it:
 
 creates the directories cc-pVDZ_rhf_ccsd, cc-pVDZ_rhf_cic, cc-pVDZ_mcscf, cc-pVTZ_rhf_ccsd, cc-pVTZ_rhf_cic (with --basename calc: calc_cc-pVDZ_...).
 """
+
+
+def positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return value
 
 
 def read_text(path: str) -> str:
@@ -102,6 +113,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         "--input-extension", metavar="EXT", default=".inp", help="Extension of the input files, including the period (default: %(default)s)"
     )
     parser.add_argument("--run-script-name", metavar="NAME", default="run", help="Name of the run scripts (default: %(default)s)")
+    parser.add_argument(
+        "--job-name",
+        metavar="NAME",
+        help="Name of the qjob jobs in submit_all.sh (default: the base name, else 'sweep'); with several resource groups followed by _<number>",
+    )
+    parser.add_argument(
+        "--max-running",
+        metavar="N",
+        type=positive_int,
+        help="At most this many tasks of a job array run at once (default: no limit)",
+    )
+    parser.add_argument("--no-submit-script", action="store_true", help="Don't write submit_all.sh and sweep_task.sh")
     parser.add_argument(
         "--extend",
         action="store_true",
@@ -163,10 +186,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                     text = str(value).replace("\n", " ")
                     print("    %s = %s" % (key, text if len(text) <= 60 else text[:57] + "..."))
             print("%d case(s)" % len(plan.cases))
+            groups = group_by_resources(plan.cases)
+            if groups and not args.no_submit_script:
+                print("Job arrays in %s: %s" % ("submit_all.sh", "; ".join("%d x %s" % (len(g.cases), describe_resources(g.resources)) for g in groups)))
             return 0
 
         if not problems:
-            result = write_sweep(plan, args.out_dir, extend=args.extend, aux_dir=args.aux_dir)
+            submit = None if args.no_submit_script else SubmitOptions(args.job_name or args.basename or "sweep", args.max_running)
+            result = write_sweep(plan, args.out_dir, extend=args.extend, aux_dir=args.aux_dir, submit=submit)
             problems.extend(result.problems)
             for warning in result.warnings:
                 print("Warning: %s" % warning, file=sys.stderr)
@@ -174,6 +201,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print("Created %d case(s) in %s (parameters recorded in %s)" % (len(result.created), args.out_dir, MANIFEST_NAME))
                 if result.skipped:
                     print("Skipped %d existing case(s)" % len(result.skipped))
+                if result.submit_script:
+                    print("Submit them to qjob with %s (arguments are passed on to qjob; --dry-run shows the job scripts)" % result.submit_script)
                 return 0
 
     for problem in problems:

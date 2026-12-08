@@ -20,6 +20,8 @@
       {"from": "basis", "table": {"cc-pVDZ": 1, "cc-pVTZ": 5, "cc-pVQZ": 18}},
       {"from": "scf", "table": {"mcscf": 3}, "default": 1}
     ]},
+    "mem_per_core": {"from": "basis", "table": {"cc-pVDZ": 4, "cc-pVTZ": 8, "cc-pVQZ": 20}},
+    "walltime": {"from": "basis", "table": {"cc-pVDZ": "2h", "cc-pVTZ": "8h", "cc-pVQZ": "1d"}},
     "disk_space": {"rules": [
       {"when": {"basis": "cc-pVQZ"}, "value": 200},
       {"when": {"basis": "cc-pVTZ"}, "value": 50},

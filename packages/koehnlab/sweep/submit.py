@@ -93,9 +93,10 @@ def render_submit_script(groups: Sequence[Group], options: SubmitOptions, task_s
             limit = "%%%d" % options.max_running if options.max_running else ""
             tokens += ["--array", "1-%d%s" % (len(case_dirs), limit)]
         tokens.append('"$@"')
-        for path in [shlex.quote(task_script_name)] + case_dirs:
-            tokens += ["--stage", path]
-        tokens += ["command", "--", shlex.quote("./" + task_script_name)] + case_dirs
+        # --stage is an option of the command application and therefore follows its name
+        tokens.append("command")
+        tokens += ["--stage %s" % path for path in [shlex.quote(task_script_name)] + case_dirs]
+        tokens += ["--", shlex.quote("./" + task_script_name)] + case_dirs
         lines.append("# %s: %d case(s)" % (describe_resources(group.resources), len(case_dirs)))
         lines.append(_wrap(tokens))
     return "\n".join(lines) + "\n"
