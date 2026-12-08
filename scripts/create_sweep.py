@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+
+"""Creates the input files of a series of calculations that only differ in a few parameters (a parameter sweep).
+
+The sweep is described in a JSON file (see docs/sweep.md): a list of axes, each with a number of choices. Every combination of choices is a
+case. For every case a directory with the same name is created that contains the input file generated from the skeleton file (and optionally a
+run script generated from a second skeleton and copies of auxiliary files). In the skeleton files, {{ key }} is replaced by the value of the
+parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index, input_file and basename can be used.
+
+The output directory also receives the manifest sweep.json, which records the parameters of every case, and run_all.sh, which runs the run
+scripts of the newly created cases one after the other. Nothing is written if there is any problem with the description or the skeletons.
+"""
+
+from koehnlab.sweep import (
+    MANIFEST_NAME,
+    PlanOptions,
+    Templates,
+    load_hooks,
+    parse_sweep,
+    plan_sweep,
+    write_sweep,
+)
+from koehnlab.sweep.hooks import Hooks
+
+import argparse
+import json
+import sys
+from typing import List, Optional
+
+EXAMPLE = """\
+Example description (two axes; the second one depends on the first; plus estimates derived from the basis set):
+
+    {
+      "axes": [
+        {"key": "basis", "values": ["cc-pVDZ", "cc-pVTZ"]},
+        {"key": "scf", "choices": [{"name": "rhf", "value": "{rhf}"}, {"name": "mcscf", "value": "{mcscf}"}]},
+        {"key": "corr", "when": {"scf": "rhf"}, "values": ["ccsd", "cic"]}
+      ],
+      "exclude": [{"basis": "cc-pVTZ", "scf": "mcscf"}],
+      "derived": {"memory": {"from": "basis", "table": {"cc-pVDZ": 100, "cc-pVTZ": 800}}}
+    }
+
+and a skeleton file using it:
+
+    memory,{{ memory }},m
+    basis={{ basis }}
+    {{ scf }}
+    {{ corr }}
+
+creates the directories cc-pVDZ_rhf_ccsd, cc-pVDZ_rhf_cic, cc-pVDZ_mcscf, cc-pVTZ_rhf_ccsd, cc-pVTZ_rhf_cic (with --basename calc: calc_cc-pVDZ_...).
+"""
+
+
+def read_text(path: str) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=EXAMPLE,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--spec", "-s", metavar="PATH", required=True, help="JSON file describing what to vary")
+    parser.add_argument("--skeleton", "-i", metavar="PATH", required=True, help="Skeleton of the input file")
+    parser.add_argument(
+        "--run-skeleton",
+        "-r",
+        metavar="PATH",
+        help="Skeleton of a run script that is created (executable) in every case directory, e.g. to submit the calculation",
+    )
+    parser.add_argument(
+        "--aux-dir", metavar="PATH", help="Directory whose contents (including subdirectories) are copied into every case directory"
+    )
+    parser.add_argument(
+        "--hooks",
+        metavar="PATH",
+        help="Python file with the optional functions derive(parameters) -> dict (additional parameters) and exclude(parameters) -> bool",
+    )
+    parser.add_argument("--out-dir", "-o", metavar="PATH", default=".", help="Where to create the case directories (default: %(default)s)")
+    parser.add_argument("--basename", metavar="NAME", default="", help="Prefix of the names of the case directories")
+    parser.add_argument(
+        "--input-extension", metavar="EXT", default=".inp", help="Extension of the input files, including the period (default: %(default)s)"
+    )
+    parser.add_argument("--run-script-name", metavar="NAME", default="run", help="Name of the run scripts (default: %(default)s)")
+    parser.add_argument(
+        "--extend",
+        action="store_true",
+        help="The output directory may already contain cases of this sweep: only the missing ones are created (otherwise an existing "
+        "case directory is an error). Cases are only compared by name, a warning is given if their recorded parameters differ",
+    )
+    parser.add_argument(
+        "--dry-run", "-n", action="store_true", help="Only list the cases and their parameters, don't write anything"
+    )
+    args = parser.parse_args(argv)
+
+    problems: List[str] = []
+    try:
+        with open(args.spec, encoding="utf-8") as f:
+            data = json.load(f)
+        sweep, spec_problems = parse_sweep(data)
+        problems.extend("%s: %s" % (args.spec, p) for p in spec_problems)
+    except (OSError, ValueError) as e:
+        sweep, data = None, None
+        problems.append("Cannot read '%s': %s" % (args.spec, e))
+
+    hooks = Hooks()
+    if args.hooks is not None:
+        hooks, hook_problems = load_hooks(args.hooks)
+        problems.extend(hook_problems)
+
+    templates: Optional[Templates] = None
+    try:
+        templates = Templates(read_text(args.skeleton), read_text(args.run_skeleton) if args.run_skeleton else None)
+    except (OSError, UnicodeDecodeError) as e:
+        problems.append("Cannot read a skeleton file: %s" % e)
+
+    if sweep is not None and templates is not None and not problems:
+        options = PlanOptions(args.basename, args.input_extension, args.run_script_name)
+        plan = plan_sweep(sweep, templates, options, hooks)
+        problems.extend(plan.problems)
+        for warning in plan.warnings:
+            print("Warning: %s" % warning, file=sys.stderr)
+
+        if not problems and args.dry_run:
+            for case in plan.cases:
+                print(case.case_dir)
+                for key, value in case.parameters.items():
+                    text = str(value).replace("\n", " ")
+                    print("    %s = %s" % (key, text if len(text) <= 60 else text[:57] + "..."))
+            print("%d case(s)" % len(plan.cases))
+            return 0
+
+        if not problems:
+            result = write_sweep(plan, args.out_dir, extend=args.extend, aux_dir=args.aux_dir)
+            problems.extend(result.problems)
+            for warning in result.warnings:
+                print("Warning: %s" % warning, file=sys.stderr)
+            if not problems:
+                print("Created %d case(s) in %s (parameters recorded in %s)" % (len(result.created), args.out_dir, MANIFEST_NAME))
+                if result.skipped:
+                    print("Skipped %d existing case(s)" % len(result.skipped))
+                return 0
+
+    for problem in problems:
+        print("Error: %s" % problem, file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
