@@ -1,0 +1,138 @@
+"""Planning of a sweep: everything that is generated is determined and checked here, before anything is written to disk"""
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from .derived import DerivedError, evaluate_derived
+from .expand import expand
+from .hooks import Hooks
+from .model import Sweep, is_valid_name
+from .template import placeholders, render
+
+
+@dataclass
+class Templates:
+    """The texts from which the files of every case are generated. The run script is optional"""
+
+    input: str
+    run_script: Optional[str] = None
+
+
+@dataclass
+class PlanOptions:
+    basename: str = ""  # prefix of the case directories
+    input_extension: str = ".inp"  # the input file is called <case_dir><input_extension>
+    run_script_name: str = "run"  # name of the (executable) run script in every case directory
+
+
+@dataclass
+class PlannedCase:
+    case_dir: str
+    parameters: Dict[str, Any]  # the values of the axes plus derived quantities (but not the built-in keys)
+    labels: Dict[str, str]  # the chosen name per axis key
+    files: Dict[str, str] = field(default_factory=dict)  # file name -> content
+    executable: List[str] = field(default_factory=list)  # names of the files that get the executable flag
+
+
+@dataclass
+class SweepPlan:
+    cases: List[PlannedCase] = field(default_factory=list)
+    problems: List[str] = field(default_factory=list)  # prevent the sweep from being written
+    warnings: List[str] = field(default_factory=list)
+
+
+def _apply_hooks(hooks: Hooks, case_name: str, parameters: Dict[str, Any], problems: List[str]) -> bool:
+    """Applies the derive hook (updating the parameters) and returns whether the case is kept"""
+    if hooks.derive is not None:
+        try:
+            extra = hooks.derive(dict(parameters))
+        except Exception as e:
+            problems.append("Case '%s': the derive hook failed: %s: %s" % (case_name, type(e).__name__, e))
+            return True
+        if not isinstance(extra, dict):
+            problems.append("Case '%s': the derive hook must return a dictionary" % case_name)
+        else:
+            for key, value in extra.items():
+                if key in parameters:
+                    problems.append("Case '%s': the derive hook redefines '%s'" % (case_name, key))
+                else:
+                    parameters[key] = value
+    if hooks.exclude is not None:
+        try:
+            return not hooks.exclude(dict(parameters))
+        except Exception as e:
+            problems.append("Case '%s': the exclude hook failed: %s: %s" % (case_name, type(e).__name__, e))
+    return True
+
+
+def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions] = None, hooks: Optional[Hooks] = None) -> SweepPlan:
+    """Determines the cases (with derived quantities and hooks applied) and renders their files. Problems (also unknown placeholders and
+    colliding directory names) are collected in the plan instead of raising"""
+    options = options or PlanOptions()
+    hooks = hooks or Hooks()
+    plan = SweepPlan()
+    problems = plan.problems
+
+    if options.basename and not is_valid_name(options.basename):
+        problems.append("Invalid base name '%s' (allowed are letters, digits and '._+-')" % options.basename)
+    for what, value in (("input extension", options.input_extension), ("run script name", options.run_script_name)):
+        if "/" in value or "\0" in value:
+            problems.append("Invalid %s '%s'" % (what, value))
+
+    cases, expand_problems = expand(sweep)
+    problems.extend(expand_problems)
+    if not cases and not problems:
+        problems.append("The sweep contains no cases (all of them were excluded)")
+
+    # Directory names, derived quantities and hooks
+    kept: List[PlannedCase] = []
+    seen: Dict[str, int] = {}
+    for case in cases:
+        case_dir = options.basename + "_" + case.name if options.basename else case.name
+        parameters = dict(case.parameters)
+        for key, definition in sweep.derived.items():
+            if key in parameters:
+                problems.append("Case '%s': derived quantity '%s' clashes with an existing parameter" % (case_dir, key))
+                continue
+            try:
+                parameters[key] = evaluate_derived(definition, parameters, case.labels)
+            except DerivedError as e:
+                problems.append("Case '%s': cannot derive '%s': %s" % (case_dir, key, e))
+        if not _apply_hooks(hooks, case_dir, parameters, problems):
+            continue
+        if case_dir in seen:
+            problems.append("Several cases would use the directory '%s'" % case_dir)
+        seen[case_dir] = 1
+        kept.append(PlannedCase(case_dir, parameters, dict(case.labels)))
+    plan.cases = kept
+
+    # Rendering
+    texts: List[Tuple[str, str]] = [("input", templates.input)]
+    if templates.run_script is not None:
+        texts.append(("run script", templates.run_script))
+    unknown: Dict[Tuple[str, str], List[str]] = {}
+    for index, planned in enumerate(kept):
+        input_file = planned.case_dir + options.input_extension
+        values = dict(planned.parameters)
+        values.update(case_dir=planned.case_dir, case_index=index, input_file=input_file, basename=options.basename)
+        for label, text in texts:
+            rendered, unknown_keys = render(text, values)
+            for key in unknown_keys:
+                unknown.setdefault((label, key), []).append(planned.case_dir)
+            if label == "input":
+                planned.files[input_file] = rendered
+            else:
+                planned.files[options.run_script_name] = rendered
+                planned.executable.append(options.run_script_name)
+    for (label, key), dirs in unknown.items():
+        problems.append(
+            "The %s template uses '{{ %s }}', which is not defined for %s" % (label, key, "all cases" if len(dirs) == len(kept) else "%d case(s), e.g. '%s'" % (len(dirs), dirs[0]))
+        )
+
+    used: Set[str] = set()
+    for _, text in texts:
+        used |= placeholders(text)
+    all_keys = {key for planned in kept for key in planned.parameters}
+    for key in sorted(all_keys - used):
+        plan.warnings.append("The parameter '%s' is not used in any template" % key)
+    return plan
