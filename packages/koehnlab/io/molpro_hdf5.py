@@ -59,11 +59,10 @@ def get_property_matrix(path: str, prop: str, basis: Basis):
         spin_qns = np.array(h5file["Spin QNs"][:])  # type: ignore
         num_states = np.array(h5file["Spatial states"][:])  # type: ignore
 
-        if "Description" in h5file[prop].attrs and h5file[prop].attrs[
-            "Description"
-        ].lower().startswith(
+        description = h5file[prop].attrs.get("Description", "")
+        if isinstance(description, str) and description.lower().startswith(
             "imaginary part of"
-        ):  # type: ignore
+        ):
             prop_mat = 1j * h5file[prop][:]  # type: ignore
         else:
             prop_mat = h5file[prop][:]  # type: ignore
