@@ -109,6 +109,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         "case directory is an error). Cases are only compared by name, a warning is given if their recorded parameters differ",
     )
     parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Ignore the markings of axes and choices as inactive in the description and create all cases",
+    )
+    parser.add_argument(
         "--dry-run", "-n", action="store_true", help="Only list the cases and their parameters, don't write anything"
     )
     args = parser.parse_args(argv)
@@ -145,7 +150,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         problems.append("Cannot read a skeleton file: %s" % e)
 
     if sweep is not None and templates is not None and not problems:
-        options = PlanOptions(args.basename, args.input_extension, args.run_script_name)
+        options = PlanOptions(args.basename, args.input_extension, args.run_script_name, args.all)
         plan = plan_sweep(sweep, templates, options, hooks)
         problems.extend(plan.problems)
         for warning in plan.warnings:

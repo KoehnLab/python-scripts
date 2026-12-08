@@ -7,6 +7,7 @@ directory per combination, each with its own input file (and optionally a run sc
 - [Quick start](#quick-start)
 - [Terms](#terms)
 - [The description file](#the-description-file)
+- [Starting with a subset](#starting-with-a-subset)
 - [Skeleton files](#skeleton-files)
 - [Template directories](#template-directories)
 - [Derived quantities](#derived-quantities)
@@ -111,6 +112,31 @@ combined with `rhf` are different ones than those combined with `mcscf`.
 - `"include"`: explicit cases, each with a `name` (the directory name) and all `parameters`. This is the counterpart of `exclude`: it adds single
   cases, whereas `exclude` removes generated ones (so, unlike `exclude`, the entries are complete cases and not conditions). Included cases are added
   after the generated ones and are not affected by `exclude`. Use them for single special cases that don't fit the grid.
+
+
+## Starting with a subset
+
+A large sweep can be defined completely and be started in parts. In the description, an axis can list names of its choices as `"inactive"` (this
+works for `values`, `choices` and `range`; use the names, i.e. `"2"` for the number 2), and a whole axis can be marked `"active": false`:
+
+```json
+{
+  "axes": [
+    {"key": "basis", "values": ["cc-pVDZ", "cc-pVTZ", "cc-pVQZ"], "inactive": ["cc-pVTZ", "cc-pVQZ"]},
+    {"key": "scf", "choices": [{"name": "rhf", "value": "{rhf}"}, {"name": "uhf", "value": "{uhf}"}], "active": false},
+    {"key": "r", "range": {"start": 0.9, "stop": 1.1, "num": 5}, "format": ".2f", "inactive": ["0.95", "1.05"]}
+  ]
+}
+```
+
+- Inactive choices are left out. An axis that is not active is **not varied**: only its first choice (that is not inactive) is used, here `rhf`. It
+  still takes part in the names of the cases (`cc-pVDZ_rhf_0.90`, ...), as does every other axis.
+- Because the names of the cases do not depend on what is active, nothing changes for the cases you already created when you later remove the
+  markings (or just some of them) and run the script again with `--extend`: only the additional cases are created.
+- A note on what is left out is printed on every run (`Warning: Axis 'basis': left out cc-pVTZ, cc-pVQZ (inactive)`), `--all` ignores all markings.
+- Inactive names that are not choices of the axis are rejected (typos). An axis without any active choice is an error, unless it has a `when`
+  condition, in which case the cases it belongs to are dropped.
+- `exclude` and `include` are not affected by this.
 
 
 ## Skeleton files
@@ -256,7 +282,7 @@ a choice was changed) or they are not in the manifest, a warning is printed, but
 
 ```
 create_sweep.py --spec PATH [--skeleton PATH] [--template-dir PATH [--no-render PATTERN ...]] [--run-skeleton PATH] [--aux-dir PATH] [--hooks PATH] [--out-dir PATH]
-                [--basename NAME] [--input-extension EXT] [--run-script-name NAME] [--extend] [--dry-run]
+                [--basename NAME] [--input-extension EXT] [--run-script-name NAME] [--extend] [--all] [--dry-run]
 ```
 
 | Option | Meaning |
@@ -273,6 +299,7 @@ create_sweep.py --spec PATH [--skeleton PATH] [--template-dir PATH [--no-render 
 | `--input-extension` | Extension of the input files including the period (default: `.inp`) |
 | `--run-script-name` | Name of the run scripts (default: `run`) |
 | `--extend` | Keep existing case directories and only create the missing ones |
+| `--all` | Ignore `active`/`inactive` markings in the description and create all cases |
 | `--dry-run`, `-n` | Only list the cases and parameters |
 
 The exit status is 0 on success and 1 if there were problems (they are printed to stderr). Warnings do not change the exit status.

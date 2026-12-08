@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .derived import DerivedError, evaluate_derived
-from .expand import expand
+from .expand import expand, inactive_notes
 from .hooks import Hooks
 from .model import Sweep, is_valid_name
 from .template import invalid_placeholders, placeholders, render
@@ -26,6 +26,7 @@ class PlanOptions:
     basename: str = ""  # prefix of the case directories
     input_extension: str = ".inp"  # the input file is called <case_dir><input_extension>
     run_script_name: str = "run"  # name of the (executable) run script in every case directory
+    include_inactive: bool = False  # also use the axes and choices that are marked as inactive
 
 
 @dataclass
@@ -85,7 +86,9 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
         if "/" in value or "\0" in value:
             problems.append("Invalid %s '%s'" % (what, value))
 
-    cases, expand_problems = expand(sweep)
+    cases, expand_problems = expand(sweep, options.include_inactive)
+    if not options.include_inactive:
+        plan.warnings.extend(inactive_notes(sweep))
     problems.extend(expand_problems)
     if not cases and not problems:
         problems.append("The sweep contains no cases (all of them were excluded)")

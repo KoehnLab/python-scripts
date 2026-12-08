@@ -32,11 +32,21 @@ class Choice:
 
 @dataclass
 class Axis:
-    """A varied quantity. If `when` is given, the axis only applies to the cases matching these conditions (see `matches`)"""
+    """A varied quantity. If `when` is given, the axis only applies to the cases matching these conditions (see `matches`).
+    `inactive` are the names of choices that are left out for now. An axis that is not `active` is not varied: only its first
+    (active) choice is used. The names of the cases are not affected by any of this, so the left out cases can be added later"""
 
     key: str
     choices: List[Choice]
     when: Optional[Dict[str, Any]] = None
+    active: bool = True
+    inactive: List[str] = field(default_factory=list)
+
+    def used_choices(self, include_inactive: bool = False) -> List[Choice]:
+        if include_inactive:
+            return self.choices
+        remaining = [c for c in self.choices if c.name not in self.inactive]
+        return remaining if self.active else remaining[:1]
 
 
 @dataclass

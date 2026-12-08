@@ -3,6 +3,7 @@
 import unittest
 
 from koehnlab.sweep import parse_sweep, expand, evaluate_derived, DerivedError
+from koehnlab.sweep.expand import inactive_notes
 
 
 def cases_of(data):
@@ -91,6 +92,62 @@ class TestSweepExpand(unittest.TestCase):
     def test_only_explicit_cases(self):
         cases, _ = cases_of({"include": [{"name": "one", "parameters": {"x": 1}}]})
         self.assertEqual([c.name for c in cases], ["one"])
+
+
+class TestInactive(unittest.TestCase):
+    data = {
+        "axes": [
+            {"key": "basis", "values": ["dz", "tz", "qz"], "inactive": ["tz", "qz"]},
+            {"key": "scf", "choices": [{"name": "rhf", "value": "{rhf}"}, {"name": "uhf", "value": "{uhf}"}], "active": False},
+            {"key": "n", "range": {"start": 1, "stop": 3, "step": 1}, "inactive": ["2"]},
+        ]
+    }
+
+    def test_inactive_choices_and_axes_are_left_out_without_changing_names(self):
+        sweep, problems = parse_sweep(self.data)
+        self.assertEqual(problems, [])
+        cases, problems = expand(sweep)
+        self.assertEqual(problems, [])
+        self.assertEqual([c.name for c in cases], ["dz_rhf_1", "dz_rhf_3"])  # the inactive axis uses its first choice
+        self.assertEqual(cases[0].parameters["scf"], "{rhf}")
+
+    def test_include_inactive_gives_everything_and_the_active_ones_are_a_subset(self):
+        sweep, _ = parse_sweep(self.data)
+        everything, _ = expand(sweep, include_inactive=True)
+        self.assertEqual(len(everything), 3 * 2 * 3)
+        subset, _ = expand(sweep)
+        self.assertTrue({c.name for c in subset} <= {c.name for c in everything})
+
+    def test_notes(self):
+        sweep, _ = parse_sweep(self.data)
+        notes = inactive_notes(sweep)
+        self.assertEqual(len(notes), 3)
+        self.assertIn("tz, qz", notes[0])
+        self.assertIn("uhf", notes[1])
+
+    def test_inactive_names_must_exist_and_flags_must_have_the_right_type(self):
+        for axis in [
+            {"key": "a", "values": ["x"], "inactive": ["y"]},
+            {"key": "a", "values": ["x"], "inactive": "x"},
+            {"key": "a", "values": ["x"], "active": "no"},
+        ]:
+            self.assertTrue(parse_sweep({"axes": [axis]})[1], axis)
+
+    def test_axis_without_active_choices(self):
+        sweep, _ = parse_sweep({"axes": [{"key": "a", "values": ["x"], "inactive": ["x"]}]})
+        self.assertEqual(len(expand(sweep)[1]), 1)
+        # In a conditional axis it just removes the cases it belongs to
+        sweep, _ = parse_sweep(
+            {
+                "axes": [
+                    {"key": "s", "values": ["rhf", "mcscf"]},
+                    {"key": "c", "when": {"s": "mcscf"}, "values": ["x"], "inactive": ["x"]},
+                ]
+            }
+        )
+        cases, problems = expand(sweep)
+        self.assertEqual((problems, [c.name for c in cases]), ([], ["rhf"]))
+        # (the rhf case stays: the axis does not apply to it; the mcscf case has no choice left)
 
 
 class TestDerived(unittest.TestCase):

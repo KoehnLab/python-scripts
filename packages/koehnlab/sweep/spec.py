@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Tuple
 from .derived import validate_derived
 from .model import Axis, Choice, ExplicitCase, Sweep, is_valid_key, is_valid_name
 
-AXIS_FIELDS = {"key", "values", "choices", "range", "format", "when"}
+AXIS_FIELDS = {"key", "values", "choices", "range", "format", "when", "active", "inactive"}
 CHOICE_FIELDS = {"name", "value", "set"}
 RANGE_FIELDS = {"start", "stop", "num", "step"}
 
@@ -132,7 +132,18 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
     if when is not None and (not isinstance(when, dict) or not when):
         problems.append("%s: 'when' must be a non-empty object" % where)
         when = None
-    return Axis(key, choices, when)
+    active = data.get("active", True)
+    if not isinstance(active, bool):
+        problems.append("%s: 'active' must be true or false" % where)
+        active = True
+    inactive = data.get("inactive", [])
+    if not isinstance(inactive, list) or not all(isinstance(n, str) for n in inactive):
+        problems.append("%s: 'inactive' must be a list of choice names (strings)" % where)
+        inactive = []
+    for name in inactive:
+        if name not in seen:
+            problems.append("%s: 'inactive' lists '%s', which is not a choice of the axis" % (where, name))
+    return Axis(key, choices, when, active, inactive)
 
 
 def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:

@@ -221,6 +221,23 @@ class TestSweepWriter(unittest.TestCase):
         self.assertIn("    3\n", content)
         self.assertNotIn("    1\n", content)
 
+    def test_start_with_a_subset_and_add_the_rest_later(self):
+        spec = {"axes": [{"key": "a", "values": ["x", "y"]}, {"key": "b", "values": [1, 2, 3], "inactive": ["2", "3"]}]}
+        plan = make_plan(spec, input="{{a}}{{b}}", run=None)
+        self.assertEqual([c.case_dir for c in plan.cases], ["x_1", "y_1"])
+        self.assertEqual(plan.warnings, ["Axis 'b': left out 2, 3 (inactive)"])
+        write_sweep(plan, self.dir)
+
+        del spec["axes"][1]["inactive"]
+        result = write_sweep(make_plan(spec, input="{{a}}{{b}}", run=None), self.dir, extend=True)
+        self.assertEqual(result.created, ["x_2", "x_3", "y_2", "y_3"])
+        self.assertEqual(result.warnings, [])
+
+        # The option makes the plan ignore the markings
+        spec["axes"][1]["inactive"] = ["3"]
+        sweep, _ = parse_sweep(spec)
+        self.assertEqual(len(plan_sweep(sweep, Templates("{{a}}{{b}}"), PlanOptions(include_inactive=True)).cases), 6)
+
     def test_extend_warns_about_changed_parameters_and_unrecorded_cases(self):
         write_sweep(make_plan({"axes": [{"key": "a", "choices": [{"name": "x", "value": 1}]}]}, input="{{a}}", run=None), self.dir)
         changed = make_plan({"axes": [{"key": "a", "choices": [{"name": "x", "value": 2}]}]}, input="{{a}}", run=None)

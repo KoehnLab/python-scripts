@@ -111,6 +111,15 @@ class TestCreateSweepScript(unittest.TestCase):
         self.assertIn("Created 1 case(s)", out)
         self.assertIn("Skipped 2 existing", out)
 
+    def test_all_option_ignores_inactive_markings(self):
+        spec = self.write("spec.json", json.dumps({"axes": [{"key": "a", "values": [1, 2, 3], "inactive": ["3"]}]}))
+        skeleton = self.write("skel.txt", "{{ a }}")
+        code, out, err = self.run_script("-s", spec, "-i", skeleton, "-o", self.out, "-n")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "2 case(s)"))
+        self.assertIn("left out 3", err)
+        code, out, err = self.run_script("-s", spec, "-i", skeleton, "-o", self.out, "-n", "--all")
+        self.assertEqual((code, out.splitlines()[-1], err), (0, "3 case(s)", ""))
+
     def test_problems_give_exit_code_1_and_write_nothing(self):
         skeleton = self.write("skel.txt", "{{ typo }}")
         code, out, err = self.run_script("-s", SPEC, "-i", skeleton, "-o", self.out)
