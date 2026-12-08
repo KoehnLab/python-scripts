@@ -1,0 +1,7 @@
+{
+  "axes": [
+    {"key": "functional", "values": ["pbe", "b3-lyp"]},
+    {"key": "basis", "values": ["def2-SVP", "def2-TZVP"]},
+    {"key": "scfconv", "choices": [{"name": "tight", "value": 8}, {"name": "loose", "value": 6}]}
+  ]
+}

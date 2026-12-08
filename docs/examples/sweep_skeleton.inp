@@ -1,0 +1,10 @@
+memory,{{ memory }},m
+nosym
+
+basis={{ basis }}
+
+{{ scf }}
+{{ corr }}
+
+! Estimated runtime: {{ runtime }} h, disk space: {{ disk_space }} GB
+! This file is called {{ input_file }}

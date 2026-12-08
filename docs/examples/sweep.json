@@ -1,0 +1,31 @@
+{
+  "axes": [
+    {"key": "basis", "values": ["cc-pVDZ", "cc-pVTZ", "cc-pVQZ"]},
+    {"key": "scf", "choices": [
+      {"name": "rhf",   "value": "{rhf; maxit,100}"},
+      {"name": "mcscf", "value": "{mcscf; maxit,80}"}
+    ]},
+    {"key": "corr", "when": {"scf": "rhf"}, "values": ["ccsd", "cic"]},
+    {"key": "corr", "when": {"scf": "mcscf"}, "choices": [
+      {"name": "mrcc42", "value": "{cmrcc,max_en=4,max_res=2}"},
+      {"name": "mrcc44", "value": "{cmrcc,max_en=4,max_res=4}"}
+    ]}
+  ],
+  "exclude": [
+    {"basis": "cc-pVQZ", "scf": "mcscf"}
+  ],
+  "derived": {
+    "memory": {"from": "basis", "table": {"cc-pVDZ": 100, "cc-pVTZ": 800, "cc-pVQZ": 2000}},
+    "runtime": {"product": [
+      {"from": "basis", "table": {"cc-pVDZ": 1, "cc-pVTZ": 5, "cc-pVQZ": 18}},
+      {"from": "scf", "table": {"mcscf": 3}, "default": 1}
+    ]},
+    "mem_per_core": {"from": "basis", "table": {"cc-pVDZ": 4, "cc-pVTZ": 8, "cc-pVQZ": 20}},
+    "walltime": {"from": "basis", "table": {"cc-pVDZ": "2h", "cc-pVTZ": "8h", "cc-pVQZ": "1d"}},
+    "disk_space": {"rules": [
+      {"when": {"basis": "cc-pVQZ"}, "value": 200},
+      {"when": {"basis": "cc-pVTZ"}, "value": 50},
+      {"value": 7}
+    ]}
+  }
+}
