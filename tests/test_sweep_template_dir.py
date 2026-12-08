@@ -89,6 +89,15 @@ class TestReadTemplateDirectory(TemplateDirTestCase):
         self.assertIn("broken", problems[0])
 
 
+    def test_symbolic_link_to_a_directory_is_reported(self):
+        self.put("ok", "x")
+        os.makedirs(os.path.join(self.dir, "elsewhere"))
+        os.symlink(os.path.join(self.dir, "elsewhere"), os.path.join(self.template, "linked"))
+        _, problems = read_template_directory(self.template)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("linked", problems[0])
+
+
 class TestPlanTemplateDirectory(TemplateDirTestCase):
     def test_renders_contents_and_names(self):
         self.put("control", "x={{ x }} in {{ case_dir }}\n")

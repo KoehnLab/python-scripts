@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from .derived import DerivedError, evaluate_derived
 from .expand import expand, inactive_notes
 from .hooks import Hooks
-from .model import RESOURCE_OPTIONS, Sweep, is_valid_name
+from .model import RESOURCE_OPTIONS, Sweep, is_valid_key, is_valid_name
 from .template import invalid_placeholders, placeholders, render
 from .templatedir import TemplateDirectory
 
@@ -62,7 +62,9 @@ def _apply_hooks(hooks: Hooks, case_name: str, parameters: Dict[str, Any], probl
             problems.append("Case '%s': the derive hook must return a dictionary" % case_name)
         else:
             for key, value in extra.items():
-                if key in parameters:
+                if not is_valid_key(key):
+                    problems.append("Case '%s': the derive hook returned the invalid or reserved parameter name %r" % (case_name, key))
+                elif key in parameters:
                     problems.append("Case '%s': the derive hook redefines '%s'" % (case_name, key))
                 else:
                     parameters[key] = value
@@ -84,9 +86,10 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
 
     if options.basename and not is_valid_name(options.basename):
         problems.append("Invalid base name '%s' (allowed are letters, digits and '._+-')" % options.basename)
-    for what, value in (("input extension", options.input_extension), ("run script name", options.run_script_name)):
-        if "/" in value or "\0" in value:
-            problems.append("Invalid %s '%s'" % (what, value))
+    if not is_valid_name(options.run_script_name):
+        problems.append("Invalid run script name '%s' (allowed are letters, digits and '._+-')" % options.run_script_name)
+    if "/" in options.input_extension or "\0" in options.input_extension:
+        problems.append("Invalid input extension '%s'" % options.input_extension)
 
     cases, expand_problems = expand(sweep, options.include_inactive)
     if not options.include_inactive:
@@ -119,9 +122,11 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
             if key in parameters:
                 value = parameters[key]
                 text = str(value)
-                if isinstance(value, bool) or not isinstance(value, (str, int, float)) or not text or text.startswith("-") or re.search(r"\s", text):
+                wrong_type = isinstance(value, bool) or not isinstance(value, (str, int, float))
+                if wrong_type or not text or text.startswith("-") or re.search(r"\s", text):
                     problems.append(
-                        "Case '%s': invalid value %r of '%s' (must be text or a number without spaces and not start with '-')" % (case_dir, value, key)
+                        "Case '%s': invalid value %r of '%s' (must be text or a number without spaces and not start with '-')"
+                        % (case_dir, value, key)
                     )
                 else:
                     planned.resources[key] = text
@@ -143,7 +148,9 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
     names: List[Tuple[str, str]] = [("name '%s'" % path, path) for path in directory.directories + [f.path for f in directory.files]]
     for label, text in texts + names:
         for invalid in invalid_placeholders(text):
-            problems.append("The %s contains '%s', which is not a valid placeholder (keys consist of letters, digits and underscores)" % (label, invalid))
+            problems.append(
+                "The %s contains '%s', which is not a valid placeholder (keys consist of letters, digits and underscores)" % (label, invalid)
+            )
     unknown: Dict[Tuple[str, str], List[str]] = {}
     for index, planned in enumerate(kept):
         input_file = planned.case_dir + options.input_extension
@@ -193,12 +200,11 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
             planned.executable.append(options.run_script_name)
             planned.run_script = options.run_script_name
     for (label, key), dirs in unknown.items():
-        problems.append(
-            "The %s uses '{{ %s }}', which is not defined for %s" % (label, key, "all cases" if len(dirs) == len(kept) else "%d case(s), e.g. '%s'" % (len(dirs), dirs[0]))
-        )
+        affected = "all cases" if len(dirs) == len(kept) else "%d case(s), e.g. '%s'" % (len(dirs), dirs[0])
+        problems.append("The %s uses '{{ %s }}', which is not defined for %s" % (label, key, affected))
 
     used: Set[str] = set()
-    for _, text in texts:
+    for _, text in texts + names:
         used |= placeholders(text)
     all_keys = {key for planned in kept for key in planned.parameters}
     for key in sorted(all_keys - used - set(RESOURCE_OPTIONS)):

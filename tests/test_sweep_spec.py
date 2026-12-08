@@ -65,6 +65,7 @@ class TestSweepSpec(unittest.TestCase):
             {"axes": [{"key": "a", "choices": [{"name": "x", "bogus": 1}]}]},
             {"axes": [{"key": "a", "choices": [{"name": "a/b"}]}]},  # unsafe name
             {"axes": [{"key": "a", "choices": [{"name": ".."}]}]},
+            {"axes": [{"key": "a", "choices": [{"name": [1], "value": 1}, {"name": {"x": 1}}]}]},  # unhashable names
             {"axes": [{"key": "a", "values": ["x", "x"]}]},  # duplicate
             {"axes": [{"key": "a", "choices": [{"name": "x", "set": {"a": 1}}]}]},
             {"axes": [{"key": "a", "values": [1], "when": {"b": 1}}]},  # unknown key in when

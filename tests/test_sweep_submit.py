@@ -62,10 +62,10 @@ class TestRender(unittest.TestCase):
         first = text.split("# mem_per_core=4, walltime=2h: 2 case(s)\n")[1].split("\n#")[0].replace(" \\\n    ", " ")
         self.assertEqual(
             first.strip(),
-            'qjob submit -m 4 -t 2h -j calc_1 --array 1-2%3 "$@" command --stage sweep_task.sh --stage dz_a --stage dz_b -- ./sweep_task.sh dz_a dz_b',
+            'qjob submit -m 4 -t 2h -j calc_1 --array 1-2%3 "$@" command --stage=sweep_task.sh --stage=dz_a --stage=dz_b -- ./sweep_task.sh dz_a dz_b',
         )
         # A group with a single case is no array
-        self.assertIn('qjob submit -m 8 -t 1d -j calc_3 "$@" command --stage sweep_task.sh --stage qz_a -- ./sweep_task.sh qz_a', text.replace(" \\\n    ", " "))
+        self.assertIn('qjob submit -m 8 -t 1d -j calc_3 "$@" command --stage=sweep_task.sh --stage=qz_a -- ./sweep_task.sh qz_a', text.replace(" \\\n    ", " "))
 
     def test_single_group_keeps_the_job_name_and_long_lines_are_wrapped(self):
         sweep, _ = parse_sweep({"axes": [{"key": "n", "range": {"start": 1, "stop": 60, "step": 1}}]})
@@ -120,7 +120,7 @@ class TestWriteSubmit(unittest.TestCase):
         self.assertEqual(
             calls[0],
             ["submit", "-m", "4", "-t", "2h", "-j", "calc_1", "--array", "1-2%2", "-c", "justus2", "--dry-run",
-             "command", "--stage", "sweep_task.sh", "--stage", "dz_a", "--stage", "dz_b", "--", "./sweep_task.sh", "dz_a", "dz_b"],
+             "command", "--stage=sweep_task.sh", "--stage=dz_a", "--stage=dz_b", "--", "./sweep_task.sh", "dz_a", "dz_b"],
         )
 
     def test_the_task_script_runs_the_selected_case_in_its_directory(self):
@@ -164,6 +164,15 @@ class TestWriteSubmit(unittest.TestCase):
         self.assertNotIn(SUBMIT_ALL_NAME, os.listdir(out2))
         self.assertNotIn(TASK_SCRIPT_NAME, os.listdir(out2))
         self.assertIn("run_all.sh", os.listdir(out2))
+
+    def test_names_starting_with_a_dash(self):
+        sweep, _ = parse_sweep({"axes": [{"key": "r", "range": {"start": -1, "stop": 0, "step": 1}}]})
+        plan = plan_sweep(sweep, Templates("{{ r }}", "#!/bin/sh\necho {{ r }}\n"))
+        self.assertEqual(write_sweep(plan, self.out).problems, [])
+        with open(os.path.join(self.out, SUBMIT_ALL_NAME)) as f:
+            self.assertIn("--stage=-1", f.read())
+        proc = subprocess.run([os.path.join(self.out, TASK_SCRIPT_NAME), "-1", "0"], env=dict(os.environ, QJOB_ARRAY_INDEX="1"), cwd=self.out, capture_output=True, text=True)
+        self.assertEqual(proc.stdout.strip(), "-1")
 
     def test_resources_are_in_the_manifest(self):
         import json

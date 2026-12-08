@@ -35,6 +35,9 @@ def read_template_directory(path: str, no_render: Sequence[str] = ()) -> Tuple[T
         dirs.sort()
         relative_root = os.path.relpath(root, path)
         prefix = "" if relative_root == "." else relative_root.replace(os.sep, "/") + "/"
+        for d in dirs:
+            if os.path.islink(os.path.join(root, d)):
+                problems.append("Symbolic links to directories are not supported in the template directory: '%s'" % os.path.join(root, d))
         template.directories.extend(prefix + d for d in dirs)
         for name in sorted(files):
             source = os.path.join(root, name)

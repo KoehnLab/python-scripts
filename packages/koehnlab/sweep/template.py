@@ -1,8 +1,9 @@
 """Substitution of {{ key }} placeholders in template texts
 
 The double braces were chosen because single braces are used by Molpro and `$` and `%` by shells and Molpro, so {{ }} practically never
-occurs in an input by accident. Anything else between {{ and }} on one line (e.g. {{ my key }}) is not a valid placeholder and reported as such.
-Keys are case sensitive, spaces around the key are ignored. All placeholders are replaced in a single pass: substituted values are not searched for placeholders again.
+occurs in an input by accident. Anything else between {{ and }} on one line (e.g. {{ my key }}) is not a valid placeholder and reported as
+such. Keys are case sensitive, spaces around the key are ignored. All placeholders are replaced in a single pass: substituted values are not
+searched for placeholders again.
 """
 
 import re

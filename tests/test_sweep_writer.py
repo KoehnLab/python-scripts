@@ -154,6 +154,24 @@ class TestSweepPlan(unittest.TestCase):
         self.assertEqual([c.case_dir for c in plan.cases], ["1", "3"])
         self.assertEqual(plan.cases[1].files["3.inp"], "6")
 
+    def test_names_used_only_in_template_file_names_are_not_unused(self):
+        from koehnlab.sweep import TemplateDirectory, TemplateFile
+
+        sweep, _ = parse_sweep({"axes": [{"key": "x", "values": ["a"]}]})
+        directory = TemplateDirectory([TemplateFile("run_{{ x }}.sh", "/nowhere", "text")])
+        plan = plan_sweep(sweep, Templates(directory=directory))
+        self.assertEqual((plan.problems, plan.warnings), ([], []))
+
+    def test_hook_keys_must_be_valid_parameter_names(self):
+        sweep, _ = parse_sweep({"axes": [{"key": "n", "values": [1]}]})
+        for key in ["case_dir", "my key"]:
+            plan = plan_sweep(sweep, Templates("{{n}}"), hooks=Hooks(derive=lambda p, key=key: {key: 1}))
+            self.assertEqual(len(plan.problems), 1, key)
+
+    def test_invalid_run_script_names(self):
+        for name in ["", ".", "..", "a/b"]:
+            self.assertTrue(make_plan(run_script_name=name).problems, name)
+
     def test_hook_problems_are_reported(self):
         sweep, _ = parse_sweep({"axes": [{"key": "n", "values": [1]}]})
         for hooks in [
@@ -273,6 +291,17 @@ class TestSweepWriter(unittest.TestCase):
         os.mkdir(os.path.join(self.dir, "y"))
         result = write_sweep(make_plan({"axes": [{"key": "a", "values": ["y"]}]}, input="{{a}}", run=None), self.dir, extend=True)
         self.assertIn("not recorded", result.warnings[0])
+
+    def test_a_failing_case_is_cleaned_up_and_the_completed_ones_are_recorded(self):
+        plan = make_plan({"axes": [{"key": "a", "values": ["x", "y", "z"]}]}, input="{{a}}", run=None)
+        plan.cases[1].copies["file"] = os.path.join(self.dir, "does_not_exist")  # copying this fails
+        result = write_sweep(plan, self.dir)
+        self.assertEqual(len(result.problems), 1)
+        self.assertEqual(result.created, ["x"])
+        manifest, _ = load_manifest(self.dir)
+        self.assertEqual([e["case_dir"] for e in manifest], ["x"])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "y")))  # no half-written case
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "z")))
 
     def test_aux_files_are_copied_recursively_and_generated_files_win(self):
         aux = os.path.join(self._tmp.name, "aux")

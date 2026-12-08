@@ -122,7 +122,8 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
     for choice in choices:
         if not is_valid_name(choice.name):
             problems.append("%s: invalid choice name %r (allowed are letters, digits and '._+-')" % (where, choice.name))
-        elif choice.name in seen:
+            continue
+        if choice.name in seen:
             problems.append("%s: duplicate choice name '%s'" % (where, choice.name))
         seen.add(choice.name)
         if key in choice.extra:

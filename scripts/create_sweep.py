@@ -6,11 +6,13 @@ The sweep is described in a JSON file (see docs/sweep.md): a list of axes, each 
 case. For every case a directory with the same name is created that contains the input file generated from the skeleton file (and optionally a
 run script generated from a second skeleton and copies of auxiliary files). Instead of (or in addition to) a single skeleton file, a whole
 template directory can be used (--template-dir), e.g. for programs like TURBOMOLE whose input consists of several files. In the skeleton
-files, {{ key }} is replaced by the value of the parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index, input_file and basename can be used.
+files, {{ key }} is replaced by the value of the parameter `key` of the case. Besides the axes, the built-in keys case_dir, case_index,
+input_file and basename can be used.
 
 The output directory also receives the manifest sweep.json, which records the parameters of every case, and run_all.sh, which runs the run
 scripts of the newly created cases one after the other. If the cases have run scripts, it also receives submit_all.sh, which submits the new
-cases to qjob as job arrays (one array per group of cases with the same resources; see docs/sweep.md). Nothing is written if there is any problem with the description or the skeletons.
+cases to qjob as job arrays (one array per group of cases with the same resources; see docs/sweep.md). Nothing is written if there is any
+problem with the description or the skeletons.
 """
 
 from koehnlab.sweep import (
@@ -188,7 +190,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("%d case(s)" % len(plan.cases))
             groups = group_by_resources(plan.cases)
             if groups and not args.no_submit_script:
-                print("Job arrays in %s: %s" % ("submit_all.sh", "; ".join("%d x %s" % (len(g.cases), describe_resources(g.resources)) for g in groups)))
+                summary = "; ".join("%d x %s" % (len(g.cases), describe_resources(g.resources)) for g in groups)
+                print("Job arrays in submit_all.sh: %s" % summary)
             return 0
 
         if not problems:
@@ -202,7 +205,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if result.skipped:
                     print("Skipped %d existing case(s)" % len(result.skipped))
                 if result.submit_script:
-                    print("Submit them to qjob with %s (arguments are passed on to qjob; --dry-run shows the job scripts)" % result.submit_script)
+                    print("Submit them to qjob with %s" % result.submit_script)
+                    print("(its arguments are passed on to qjob; --dry-run shows the job scripts)")
                 return 0
 
     for problem in problems:
