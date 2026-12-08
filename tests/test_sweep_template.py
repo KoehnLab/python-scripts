@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from koehnlab.sweep.template import render, placeholders
+from koehnlab.sweep.template import render, placeholders, invalid_placeholders
 from koehnlab.sweep.hooks import load_hooks
 
 
@@ -25,10 +25,19 @@ class TestSweepTemplate(unittest.TestCase):
         self.assertEqual(unknown, ["typo"])
 
     def test_other_syntax_is_untouched(self):
-        source = "memory=$(( 100 * 8 ))  ${var} 50% {rhf; maxit,100} {{ not a key }}"
+        source = "memory=$(( 100 * 8 ))  ${var} 50% {rhf; maxit,100} { {x} }"
         text, unknown = render(source, {})
         self.assertEqual(text, source)
         self.assertEqual(unknown, [])
+
+    def test_keys_are_case_sensitive_and_spaces_are_ignored(self):
+        text, unknown = render("{{p}}|{{p }}|{{ p}}|{{ p }}|{{P}}", {"p": 1})
+        self.assertEqual(text, "1|1|1|1|{{P}}")
+        self.assertEqual(unknown, ["P"])
+
+    def test_invalid_placeholders(self):
+        self.assertEqual(invalid_placeholders("{{ a }} {{ my key }} {{}} {{ 1x }} {{ my key }} {{ a-b }}"), ["{{ my key }}", "{{}}", "{{ 1x }}", "{{ a-b }}"])
+        self.assertEqual(invalid_placeholders("{{ a }} {{b}} {c} {{ d \n }}"), [])  # braces spanning lines are not considered
 
     def test_placeholders(self):
         self.assertEqual(placeholders("{{a}} {{ b }} {c} {{a}}"), {"a", "b"})

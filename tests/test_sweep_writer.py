@@ -79,6 +79,13 @@ class TestSweepPlan(unittest.TestCase):
         self.assertIn("typo", plan.problems[0])
         self.assertIn("all cases", plan.problems[0])
 
+    def test_invalid_placeholders_are_problems(self):
+        plan = make_plan(input=INPUT + "{{ not a key }}")
+        self.assertEqual(len(plan.problems), 1)
+        self.assertIn("{{ not a key }}", plan.problems[0])
+        self.assertIn("not a valid placeholder", plan.problems[0])
+        self.assertTrue(make_plan(input=INPUT, run="{{ a-b }}").problems)
+
     def test_placeholder_that_only_exists_for_some_cases(self):
         spec = {"axes": [{"key": "a", "values": ["x", "y"]}, {"key": "b", "when": {"a": "x"}, "values": [1]}]}
         plan = make_plan(spec, input="{{a}} {{b}}", run=None)

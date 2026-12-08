@@ -125,6 +125,11 @@ basis={{ basis }}
 {{ corr }}
 ```
 
+- Keys are **case sensitive** (`{{ Basis }}` is not `{{ basis }}`); spaces directly inside the braces don't matter: `{{basis}}`, `{{ basis }}` and
+  `{{basis }}` are the same placeholder.
+- Anything else between `{{` and `}}` on one line (`{{ my key }}`, `{{ 1x }}`, `{{ }}`) is not a valid placeholder and an error, so mistakes are not
+  silently passed on to the calculation. If a text legitimately contains such braces, there is currently no way to escape them in a skeleton; in a
+  template directory, exclude the file with `--no-render`.
 - All placeholders are replaced in one pass, values are never searched for placeholders again.
 - A placeholder that is not defined (typo, or a parameter that only exists for some cases) is an error that is reported with the affected
   cases, before anything is written. A parameter that no skeleton uses only gives a warning.

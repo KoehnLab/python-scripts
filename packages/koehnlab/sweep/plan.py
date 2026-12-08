@@ -7,7 +7,7 @@ from .derived import DerivedError, evaluate_derived
 from .expand import expand
 from .hooks import Hooks
 from .model import Sweep, is_valid_name
-from .template import placeholders, render
+from .template import invalid_placeholders, placeholders, render
 from .templatedir import TemplateDirectory
 
 
@@ -124,6 +124,10 @@ def plan_sweep(sweep: Sweep, templates: Templates, options: Optional[PlanOptions
     for template_file in directory.files:
         if template_file.text is not None:
             texts.append(("template file '%s'" % template_file.path, template_file.text))
+    names: List[Tuple[str, str]] = [("name '%s'" % path, path) for path in directory.directories + [f.path for f in directory.files]]
+    for label, text in texts + names:
+        for invalid in invalid_placeholders(text):
+            problems.append("The %s contains '%s', which is not a valid placeholder (keys consist of letters, digits and underscores)" % (label, invalid))
     unknown: Dict[Tuple[str, str], List[str]] = {}
     for index, planned in enumerate(kept):
         input_file = planned.case_dir + options.input_extension

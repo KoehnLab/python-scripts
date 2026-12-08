@@ -125,6 +125,14 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
         self.assertTrue(any("template file 'control'" in p and "typo" in p for p in plan.problems))
         self.assertTrue(any("name '{{ nothing }}.txt'" in p for p in plan.problems))
 
+    def test_invalid_placeholders_in_files_and_names(self):
+        self.put("control", "{{ not a key }}")
+        self.put("{{ x y }}.txt", "x")
+        plan = self.plan()
+        self.assertEqual(len(plan.problems), 2)
+        self.assertTrue(any("template file 'control'" in p and "{{ not a key }}" in p for p in plan.problems))
+        self.assertTrue(any("name '{{ x y }}.txt'" in p for p in plan.problems))
+
     def test_colliding_and_invalid_names(self):
         self.put("{{ x }}.inp", "x")
         directory, _ = read_template_directory(self.template)
