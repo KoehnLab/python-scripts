@@ -2,7 +2,8 @@
 
 Nothing is written unless the plan is free of problems and all checks that can be made beforehand have passed.
 The output directory then contains one directory per case, the manifest `sweep.json` (which parameters belong to which directory, so that
-results can be assigned to parameters later) and, if the cases have run scripts, `run_all.sh`, which runs those of the newly created cases.
+results can be assigned to parameters later) and, if the cases have run scripts, `run_all.sh`, which runs those of the newly created cases, and
+`submit_all.sh`, which submits them to qjob as job arrays (with the helper `sweep_task.sh`).
 """
 
 import json
@@ -14,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from .plan import SweepPlan
+from .submit import SUBMIT_ALL_NAME, TASK_SCRIPT_NAME, SubmitOptions, group_by_resources, render_submit_script, render_task_script
 
 MANIFEST_NAME = "sweep.json"
 RUN_ALL_NAME = "run_all.sh"
@@ -25,6 +27,7 @@ class WriteResult:
     skipped: List[str] = field(default_factory=list)  # already existing cases (only in extend mode)
     problems: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    submit_script: Optional[str] = None  # path of the generated script that submits the new cases to qjob
 
 
 def _jsonable(x: Any) -> Any:
@@ -68,10 +71,13 @@ def _run_all_script(case_dirs: List[Tuple[str, str]]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_sweep(plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Optional[str] = None) -> WriteResult:
+def write_sweep(
+    plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Optional[str] = None, submit: Optional[SubmitOptions] = SubmitOptions()
+) -> WriteResult:
     """Writes the cases of the plan into out_dir. Without `extend` an already existing case directory is a problem, with `extend` such
     cases are left alone (a warning is given if their parameters differ from the recorded ones). `aux_dir` is copied (recursively) into
-    every new case directory before the generated files are written"""
+    every new case directory before the generated files are written. Unless `submit` is None, the script submit_all.sh, which submits the new
+    cases to qjob as job arrays, is written as well (see submit.py)"""
     result = WriteResult()
     if plan.problems:
         result.problems = list(plan.problems)
@@ -141,6 +147,15 @@ def write_sweep(plan: SweepPlan, out_dir: str, extend: bool = False, aux_dir: Op
             with open(path, "w", encoding="utf-8") as f:
                 f.write(_run_all_script(runnable))
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+        groups = group_by_resources(to_create) if submit is not None else []
+        if submit is not None and groups:
+            for name, content in ((TASK_SCRIPT_NAME, render_task_script(runnable[0][1])), (SUBMIT_ALL_NAME, render_submit_script(groups, submit))):
+                path = os.path.join(out_dir, name)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content)
+                os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            result.submit_script = os.path.join(out_dir, SUBMIT_ALL_NAME)
     except OSError as e:
         result.problems.append("Writing the sweep failed: %s" % e)
     return result
