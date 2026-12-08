@@ -87,7 +87,7 @@ class TestSweepPlan(unittest.TestCase):
         self.assertIn("'y'", plan.problems[0])
 
     def test_directory_collision(self):
-        spec = {"axes": [{"key": "a", "values": [1]}], "cases": [{"name": "1", "parameters": {"a": 5}}]}
+        spec = {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "1", "parameters": {"a": 5}}]}
         plan = make_plan(spec, input="{{a}}", run=None)
         self.assertTrue(any("directory '1'" in p for p in plan.problems))
 
@@ -251,7 +251,7 @@ class TestSweepWriter(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.dir, "1")))
 
     def test_manifest_is_valid_json_for_non_json_values(self):
-        sweep, _ = parse_sweep({"cases": [{"name": "c", "parameters": {"x": {1}}}]})
+        sweep, _ = parse_sweep({"include": [{"name": "c", "parameters": {"x": {1}}}]})
         plan = plan_sweep(sweep, Templates("{{x}}"))
         self.assertEqual(write_sweep(plan, self.dir).problems, [])
         with open(os.path.join(self.dir, MANIFEST_NAME)) as f:

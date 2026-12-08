@@ -131,7 +131,7 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
         plan = plan_sweep(self.sweep(), Templates("input", None, directory))
         self.assertTrue(any("several files" in p for p in plan.problems))
 
-        spec, _ = parse_sweep({"cases": [{"name": "c", "parameters": {"x": "../up"}}]})
+        spec, _ = parse_sweep({"include": [{"name": "c", "parameters": {"x": "../up"}}]})
         plan = plan_sweep(spec, Templates(directory=directory))
         self.assertTrue(any("invalid path component" in p for p in plan.problems))
 

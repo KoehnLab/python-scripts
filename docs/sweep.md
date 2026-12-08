@@ -48,7 +48,7 @@ Names and values are separate because values can be long or contain characters t
 
 ## The description file
 
-A JSON file with the fields `axes`, `exclude`, `cases` and `derived` (all optional, but there must be at least one case):
+A JSON file with the fields `axes`, `exclude`, `include` and `derived` (all optional, but there must be at least one case):
 
 ```json
 {
@@ -64,7 +64,7 @@ A JSON file with the fields `axes`, `exclude`, `cases` and `derived` (all option
   "exclude": [
     {"basis": "cc-pVTZ", "scf": "mcscf"}
   ],
-  "cases": [
+  "include": [
     {"name": "reference", "parameters": {"basis": "cc-pVQZ", "scf": "{rhf}", "corr": "ccsd"}}
   ]
 }
@@ -108,8 +108,9 @@ combined with `rhf` are different ones than those combined with `mcscf`.
 ### Excluding and adding cases
 
 - `"exclude"`: a list of conditions (as in `when`); cases matching **all** conditions of **any** entry are dropped.
-- `"cases"`: explicit cases, each with a `name` (the directory name) and all `parameters`. They are added after the generated ones and are not
-  affected by `exclude`. Use them for single special cases that don't fit the grid.
+- `"include"`: explicit cases, each with a `name` (the directory name) and all `parameters`. This is the counterpart of `exclude`: it adds single
+  cases, whereas `exclude` removes generated ones (so, unlike `exclude`, the entries are complete cases and not conditions). Included cases are added
+  after the generated ones and are not affected by `exclude`. Use them for single special cases that don't fit the grid.
 
 
 ## Skeleton files

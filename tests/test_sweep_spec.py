@@ -72,8 +72,8 @@ class TestSweepSpec(unittest.TestCase):
             {"axes": [{"key": "a", "range": {"start": 0, "stop": 1, "num": 2}, "format": "q"}]},
             {"bogus": 1, "axes": [{"key": "a", "values": [1]}]},
             {"axes": [{"key": "a", "values": [1]}], "exclude": [1]},
-            {"axes": [{"key": "a", "values": [1]}], "cases": [{"name": "x"}]},
-            {"axes": [{"key": "a", "values": [1]}], "cases": [{"name": "x y", "parameters": {}}]},
+            {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "x"}]},
+            {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "x y", "parameters": {}}]},
             {"axes": [{"key": "a", "values": [1]}], "derived": {"m": {"table": {}}}},
             {},  # nothing to do
         ]:

@@ -82,14 +82,14 @@ class TestSweepExpand(unittest.TestCase):
             {
                 "axes": [{"key": "a", "values": [1, 2]}],
                 "exclude": [{"a": 2}],
-                "cases": [{"name": "ref", "parameters": {"a": 2, "b": "text"}}],
+                "include": [{"name": "ref", "parameters": {"a": 2, "b": "text"}}],
             }
         )
         self.assertEqual([c.name for c in cases], ["1", "ref"])
         self.assertEqual(cases[1].parameters, {"a": 2, "b": "text"})
 
     def test_only_explicit_cases(self):
-        cases, _ = cases_of({"cases": [{"name": "one", "parameters": {"x": 1}}]})
+        cases, _ = cases_of({"include": [{"name": "one", "parameters": {"x": 1}}]})
         self.assertEqual([c.name for c in cases], ["one"])
 
 

@@ -51,7 +51,7 @@ class ExplicitCase:
 class Sweep:
     axes: List[Axis] = field(default_factory=list)
     exclude: List[Dict[str, Any]] = field(default_factory=list)
-    cases: List[ExplicitCase] = field(default_factory=list)
+    include: List[ExplicitCase] = field(default_factory=list)  # explicit cases, added to the generated ones
     # Declarative definitions of derived quantities (validated by derived.validate_derived), evaluated in order
     derived: Dict[str, Any] = field(default_factory=dict)
 

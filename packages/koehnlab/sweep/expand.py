@@ -35,7 +35,7 @@ def expand(sweep: Sweep) -> Tuple[List[Case], List[str]]:
             continue
         result.append(case)
 
-    for explicit in sweep.cases:
+    for explicit in sweep.include:
         labels = {key: str(value) for key, value in explicit.parameters.items() if not isinstance(value, (dict, list))}
         result.append(Case(dict(explicit.parameters), labels, [explicit.name]))
 

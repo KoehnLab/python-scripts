@@ -142,7 +142,7 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
     if not isinstance(data, dict):
         return sweep, ["The sweep description must be a JSON object"]
     for field_name in data:
-        if field_name not in ("axes", "exclude", "cases", "derived"):
+        if field_name not in ("axes", "exclude", "include", "derived"):
             problems.append("Unknown top-level field '%s'" % field_name)
 
     axes = data.get("axes", [])
@@ -169,12 +169,12 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
     else:
         sweep.exclude = exclude
 
-    cases = data.get("cases", [])
-    if not isinstance(cases, list):
-        problems.append("'cases' must be a list")
-        cases = []
-    for i, case in enumerate(cases):
-        where = "cases[%d]" % i
+    included = data.get("include", [])
+    if not isinstance(included, list):
+        problems.append("'include' must be a list")
+        included = []
+    for i, case in enumerate(included):
+        where = "include[%d]" % i
         if not isinstance(case, dict) or set(case) - {"name", "parameters"}:
             problems.append("%s: expected an object with the fields 'name' and 'parameters'" % where)
         elif not is_valid_name(case.get("name")):
@@ -182,7 +182,7 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
         elif not isinstance(case.get("parameters"), dict) or not all(is_valid_key(k) for k in case["parameters"]):
             problems.append("%s: 'parameters' must be an object with valid parameter names as keys" % where)
         else:
-            sweep.cases.append(ExplicitCase(case["name"], case["parameters"]))
+            sweep.include.append(ExplicitCase(case["name"], case["parameters"]))
 
     derived = data.get("derived", {})
     if not isinstance(derived, dict):
@@ -197,6 +197,6 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
             if len(problems) == before:
                 sweep.derived[key] = definition
 
-    if not sweep.axes and not sweep.cases and not problems:
-        problems.append("The sweep defines no cases (neither 'axes' nor 'cases')")
+    if not sweep.axes and not sweep.include and not problems:
+        problems.append("The sweep defines no cases (neither 'axes' nor 'include')")
     return sweep, problems
