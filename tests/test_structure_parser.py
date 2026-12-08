@@ -21,8 +21,7 @@ from numpy.testing import assert_almost_equal
 class TestStructureParser(unittest.TestCase):
 
     def test_valid(self):
-        spec = parseStructureSpecString(
-            """
+        spec = parseStructureSpecString("""
             # Butadiene fragment
             C1 - C2 1.34     # a double bond
             C2-C3 1.46
@@ -30,8 +29,7 @@ class TestStructureParser(unittest.TestCase):
             C1 - C2 - C3 123.5
             C1 - C2 - C3 - C4 180   # dihedral
             C3 - C4
-            """
-        )
+            """)
 
         self.assertEqual(spec.labels, ["C1", "C2", "C3", "H1", "C4"])
         self.assertEqual(spec.elements, [Element.C] * 3 + [Element.H, Element.C])
@@ -52,7 +50,9 @@ class TestStructureParser(unittest.TestCase):
         self.assertAlmostEqual(spec.constraints[3].value, math.pi)
 
     def test_weights_and_wrapping(self):
-        spec = parseStructureSpecString("C1 - C2 - C3 - C4 -270 w=2.5\nC1 - C2 1.5 w = 0.5")
+        spec = parseStructureSpecString(
+            "C1 - C2 - C3 - C4 -270 w=2.5\nC1 - C2 1.5 w = 0.5"
+        )
 
         self.assertAlmostEqual(spec.constraints[0].value, math.pi / 2)
         self.assertEqual(spec.constraints[0].weight, 2.5)
@@ -70,9 +70,16 @@ class TestStructureParser(unittest.TestCase):
 
     def test_directives(self):
         self.assertEqual(parseStructureSpecString("C1 - C2 1.4").geometry, "general")
-        self.assertEqual(parseStructureSpecString("@planar\nC1 - C2 1.4").geometry, "planar")
-        self.assertEqual(parseStructureSpecString("C1 - C2 1.4\n  @linear  # comment").geometry, "linear")
-        self.assertEqual(parseStructureSpecString("@planar\n@planar\nC1 - C2 1.4").geometry, "planar")
+        self.assertEqual(
+            parseStructureSpecString("@planar\nC1 - C2 1.4").geometry, "planar"
+        )
+        self.assertEqual(
+            parseStructureSpecString("C1 - C2 1.4\n  @linear  # comment").geometry,
+            "linear",
+        )
+        self.assertEqual(
+            parseStructureSpecString("@planar\n@planar\nC1 - C2 1.4").geometry, "planar"
+        )
 
         for text in ("@planar\n@linear\nC1 - C2", "@flat\nC1 - C2", "@\nC1 - C2"):
             with self.subTest(text):
@@ -89,25 +96,34 @@ class TestStructureParser(unittest.TestCase):
         assert_almost_equal(parseSymmetryOperation("S4(z)") @ [0, 0, 1], [0, 0, -1])
 
         c3 = parseSymmetryOperation("C3(z)")
-        assert_almost_equal(c3 @ [1, 0, 0], [math.cos(2 * math.pi / 3), math.sin(2 * math.pi / 3), 0])
+        assert_almost_equal(
+            c3 @ [1, 0, 0], [math.cos(2 * math.pi / 3), math.sin(2 * math.pi / 3), 0]
+        )
         assert_almost_equal(np.linalg.matrix_power(c3, 3), np.eye(3))
         # C2 about the diagonal exchanges x and y
         assert_almost_equal(parseSymmetryOperation("C2(1,1,0)") @ [1, 0, 0], [0, 1, 0])
 
-        for invalid in ("", "C2", "C2(w)", "C0(z)", "sigma(0,0,0)", "sigma(1,2)", "T(z)", "C2(z"):
+        for invalid in (
+            "",
+            "C2",
+            "C2(w)",
+            "C0(z)",
+            "sigma(0,0,0)",
+            "sigma(1,2)",
+            "T(z)",
+            "C2(z",
+        ):
             with self.subTest(invalid):
                 with self.assertRaises(ValueError):
                     parseSymmetryOperation(invalid)
 
     def test_symmetry_directive(self):
-        spec = parseStructureSpecString(
-            """
+        spec = parseStructureSpecString("""
             C1 - C2 1.4
             @symmetry C2(z): C1<->C2, H1<->H2   # H atoms are introduced here
             @symmetry sigma(x): C1->C2 , H3
             @symmetry i:
-            """
-        )
+            """)
 
         self.assertEqual(spec.labels, ["C1", "C2", "H1", "H2", "H3"])
         self.assertEqual([op.name for op in spec.symmetry], ["C2(z)", "sigma(x)", "i"])
@@ -174,7 +190,9 @@ class TestStructureParser(unittest.TestCase):
         self.assertEqual(spec.symmetry[1].cycles, ())
 
         # Matches by matrix, not by spelling
-        spec = parseStructureSpecString("@group C2v\n@symmetry sigma(0,1,0): H1<->H2\nH1 - H2")
+        spec = parseStructureSpecString(
+            "@group C2v\n@symmetry sigma(0,1,0): H1<->H2\nH1 - H2"
+        )
         self.assertEqual([op.name for op in spec.symmetry], ["sigma(0,1,0)", "C2(z)"])
 
         with self.assertRaises(StructureSpecError):
@@ -220,21 +238,28 @@ class TestStructureParser(unittest.TestCase):
         with self.assertRaisesRegex(StructureSpecError, r"mine\.txt:3:"):
             parseStructureSpecString("C1 - C2 1.0\n\nC1 - C3 abc", "mine.txt")
 
-
     def test_group_frame_adapts_to_given_operation(self):
         base = "O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n@group C2v\n"
         for axis in "xyz":
-            spec = parseStructureSpecString(base + "@symmetry C2(%s): H1<->H2, ...\n" % axis)
+            spec = parseStructureSpecString(
+                base + "@symmetry C2(%s): H1<->H2, ...\n" % axis
+            )
             self.assertEqual(len(spec.symmetry), 2)
-            assert_almost_equal(spec.symmetry[0].matrix, parseSymmetryOperation("C2(%s)" % axis))
+            assert_almost_equal(
+                spec.symmetry[0].matrix, parseSymmetryOperation("C2(%s)" % axis)
+            )
             self.assertEqual(spec.symmetry[0].name, "C2(%s)" % axis)
 
     def test_group_frame_is_canonical_without_operations(self):
-        spec = parseStructureSpecString("O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n@group C2v\n")
+        spec = parseStructureSpecString(
+            "O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n@group C2v\n"
+        )
         self.assertEqual([op.name for op in spec.symmetry], ["C2(z)", "sigma(y)"])
 
     def test_group_frame_adapts_to_mirror_plane(self):
-        spec = parseStructureSpecString("O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n@group Cs\n@symmetry sigma(x): O1, H1, H2\n")
+        spec = parseStructureSpecString(
+            "O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n@group Cs\n@symmetry sigma(x): O1, H1, H2\n"
+        )
         self.assertEqual(len(spec.symmetry), 1)
         assert_almost_equal(spec.symmetry[0].matrix, parseSymmetryOperation("sigma(x)"))
 
@@ -251,7 +276,10 @@ class TestStructureParser(unittest.TestCase):
             self.assertNotIn("C2(z)", names)
 
         # without planarity the canonical frame is kept
-        self.assertEqual([op.name for op in parseStructureSpecString(base).symmetry], ["C2(z)", "sigma(y)"])
+        self.assertEqual(
+            [op.name for op in parseStructureSpecString(base).symmetry],
+            ["C2(z)", "sigma(y)"],
+        )
 
         with self.assertRaises(ValueError):
             parseStructureSpecString(base, geometry="cubic")

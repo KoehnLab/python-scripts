@@ -14,7 +14,10 @@ class TestSweepSpec(unittest.TestCase):
             {
                 "axes": [
                     {"key": "basis", "values": ["cc-pVDZ", 2]},
-                    {"key": "scf", "choices": [{"name": "rhf", "value": "{rhf}"}, {"name": "uhf"}]},
+                    {
+                        "key": "scf",
+                        "choices": [{"name": "rhf", "value": "{rhf}"}, {"name": "uhf"}],
+                    },
                 ]
             }
         )
@@ -22,17 +25,42 @@ class TestSweepSpec(unittest.TestCase):
         self.assertEqual([c.name for c in sweep.axes[0].choices], ["cc-pVDZ", "2"])
         self.assertEqual(sweep.axes[0].choices[1].value, 2)
         self.assertEqual(sweep.axes[1].choices[0].value, "{rhf}")
-        self.assertEqual(sweep.axes[1].choices[1].value, "uhf")  # value defaults to the name
+        self.assertEqual(
+            sweep.axes[1].choices[1].value, "uhf"
+        )  # value defaults to the name
 
     def test_range_with_num_and_step(self):
-        sweep, problems = self.parse({"axes": [{"key": "r", "range": {"start": 0.9, "stop": 1.1, "num": 5}, "format": ".2f"}]})
+        sweep, problems = self.parse(
+            {
+                "axes": [
+                    {
+                        "key": "r",
+                        "range": {"start": 0.9, "stop": 1.1, "num": 5},
+                        "format": ".2f",
+                    }
+                ]
+            }
+        )
         self.assertEqual(problems, [])
-        self.assertEqual([c.name for c in sweep.axes[0].choices], ["0.90", "0.95", "1.00", "1.05", "1.10"])
-        sweep, problems = self.parse({"axes": [{"key": "n", "range": {"start": 1, "stop": 7, "step": 3}}]})
+        self.assertEqual(
+            [c.name for c in sweep.axes[0].choices],
+            ["0.90", "0.95", "1.00", "1.05", "1.10"],
+        )
+        sweep, problems = self.parse(
+            {"axes": [{"key": "n", "range": {"start": 1, "stop": 7, "step": 3}}]}
+        )
         self.assertEqual(problems, [])
         self.assertEqual([c.value for c in sweep.axes[0].choices], [1, 4, 7])
-        sweep, problems = self.parse({"axes": [{"key": "r", "range": {"start": 1.0, "stop": 0.0, "step": -0.25}}]})
-        self.assertEqual([c.value for c in sweep.axes[0].choices], [1.0, 0.75, 0.5, 0.25, 0.0])
+        sweep, problems = self.parse(
+            {
+                "axes": [
+                    {"key": "r", "range": {"start": 1.0, "stop": 0.0, "step": -0.25}}
+                ]
+            }
+        )
+        self.assertEqual(
+            [c.value for c in sweep.axes[0].choices], [1.0, 0.75, 0.5, 0.25, 0.0]
+        )
 
     def test_range_problems(self):
         for rng in [
@@ -65,16 +93,36 @@ class TestSweepSpec(unittest.TestCase):
             {"axes": [{"key": "a", "choices": [{"name": "x", "bogus": 1}]}]},
             {"axes": [{"key": "a", "choices": [{"name": "a/b"}]}]},  # unsafe name
             {"axes": [{"key": "a", "choices": [{"name": ".."}]}]},
-            {"axes": [{"key": "a", "choices": [{"name": [1], "value": 1}, {"name": {"x": 1}}]}]},  # unhashable names
+            {
+                "axes": [
+                    {
+                        "key": "a",
+                        "choices": [{"name": [1], "value": 1}, {"name": {"x": 1}}],
+                    }
+                ]
+            },  # unhashable names
             {"axes": [{"key": "a", "values": ["x", "x"]}]},  # duplicate
             {"axes": [{"key": "a", "choices": [{"name": "x", "set": {"a": 1}}]}]},
-            {"axes": [{"key": "a", "values": [1], "when": {"b": 1}}]},  # unknown key in when
+            {
+                "axes": [{"key": "a", "values": [1], "when": {"b": 1}}]
+            },  # unknown key in when
             {"axes": [{"key": "a", "values": [1], "format": "d"}]},
-            {"axes": [{"key": "a", "range": {"start": 0, "stop": 1, "num": 2}, "format": "q"}]},
+            {
+                "axes": [
+                    {
+                        "key": "a",
+                        "range": {"start": 0, "stop": 1, "num": 2},
+                        "format": "q",
+                    }
+                ]
+            },
             {"bogus": 1, "axes": [{"key": "a", "values": [1]}]},
             {"axes": [{"key": "a", "values": [1]}], "exclude": [1]},
             {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "x"}]},
-            {"axes": [{"key": "a", "values": [1]}], "include": [{"name": "x y", "parameters": {}}]},
+            {
+                "axes": [{"key": "a", "values": [1]}],
+                "include": [{"name": "x y", "parameters": {}}],
+            },
             {"axes": [{"key": "a", "values": [1]}], "derived": {"m": {"table": {}}}},
             {},  # nothing to do
         ]:

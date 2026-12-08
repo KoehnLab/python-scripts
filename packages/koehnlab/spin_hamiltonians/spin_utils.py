@@ -7,12 +7,13 @@ from .coordinate import Coordinate3D
 
 """ A set of routines for setting up spin Hamiltonians  """
 
+
 def spinMat(S: float, cmp: Coordinate3D | str):
     """Return matrix elements of operator S_i (with i == cmp) for spin quantum number S
     (in multiples of hbar)"""
 
     if isinstance(cmp, str):
-        cmp = Coordinate3D[cmp] # type: ignore
+        cmp = Coordinate3D[cmp]  # type: ignore
 
     assert type(cmp) is Coordinate3D
 
@@ -53,18 +54,19 @@ def spinMat(S: float, cmp: Coordinate3D | str):
 
         return Smat
 
+
 def spin_mat(spin_qns: float | Iterable[float], component: Coordinate3D):
     """Computes the combined spin matrix for the given spin quantum numbers (block-diagonal)"""
     if type(spin_qns) is float:
         spin_qns = [spin_qns]
 
-    multiplicities = [int(2 * S) + 1 for S in spin_qns] # type: ignore
+    multiplicities = [int(2 * S) + 1 for S in spin_qns]  # type: ignore
     full_dim = sum(multiplicities)
 
     mat = np.zeros(shape=(full_dim, full_dim), dtype=complex)
 
     offset = 0
-    for mult, S in zip(multiplicities, spin_qns): # type: ignore
+    for mult, S in zip(multiplicities, spin_qns):  # type: ignore
         # S is expected to be integer or half-integer valued
         assert int(2 * S) == 2 * S
 
@@ -75,20 +77,17 @@ def spin_mat(spin_qns: float | Iterable[float], component: Coordinate3D):
     return mat
 
 
-
-
-
 def unit(nd):
     """return a (complex type) unit matrix of dimension nd"""
     return np.identity(nd, dtype=complex)
-
 
 
 def tprod(A, B):
     """return the tensor product of matrices A and B"""
     """ our own definition of a tensor product """
     # obviously this already existed (keep this wrapper for compatibility):
-    return np.kron(A,B)
+    return np.kron(A, B)
+
 
 # this is an explicit code of what kron does for 2D matrices:
 #    ldij = B.shape[0]
@@ -121,7 +120,7 @@ def diagonalizeSpinHamiltonian(Hmat, Mmat=None, Bfield=None):
         # loop across energies; for degenerate tuples diagonalize Mmat[2] expectation values in that block
         idxst = 0
         idxnd = 0
-        Mtraf = np.matmul(np.conj(U.T),np.matmul(Mmat[2],U))
+        Mtraf = np.matmul(np.conj(U.T), np.matmul(Mmat[2], U))
         ndim = En.shape[0]
         while idxst < ndim:
             ndim_block = 0
@@ -145,63 +144,65 @@ def diagonalizeSpinHamiltonian(Hmat, Mmat=None, Bfield=None):
 
     return En, U
 
-def getMagneticAxes(mu):
-    """ mu[3,dim,dim] contains the dim x dim representation of the 
-        magnetic moment operator in a given basis, the first dimension
-        runs over X, Y, Z
-        From this, the Gerloch McMeeking tensor is computed
-        on exit, return the main magnetic axes the eigenvalues of the 
-        Gerloch McMeeking tensor """
 
-    Amat = np.zeros((3,3))
+def getMagneticAxes(mu):
+    """mu[3,dim,dim] contains the dim x dim representation of the
+    magnetic moment operator in a given basis, the first dimension
+    runs over X, Y, Z
+    From this, the Gerloch McMeeking tensor is computed
+    on exit, return the main magnetic axes the eigenvalues of the
+    Gerloch McMeeking tensor"""
+
+    Amat = np.zeros((3, 3))
     dim = mu.shape[1]
 
     for ii in range(3):
         for jj in range(3):
             for kk in range(dim):
                 for ll in range(dim):
-                    Amat[ii,jj]=Amat[ii,jj]+0.5*(mu[ii,kk,ll]*mu[jj,ll,kk]).real
+                    Amat[ii, jj] = (
+                        Amat[ii, jj] + 0.5 * (mu[ii, kk, ll] * mu[jj, ll, kk]).real
+                    )
 
-    Adia,Rmat = np.linalg.eigh(Amat)
+    Adia, Rmat = np.linalg.eigh(Amat)
 
     # evalues are positive and in ascending order
-    if Adia[2]-Adia[1] < Adia[1]-Adia[0]:
+    if Adia[2] - Adia[1] < Adia[1] - Adia[0]:
         # oblate case
-        idx0=1
-        idx1=2
-        idx2=0
+        idx0 = 1
+        idx1 = 2
+        idx2 = 0
     else:
         # prolate case
-        idx0=0
-        idx1=1
-        idx2=2
+        idx0 = 0
+        idx1 = 1
+        idx2 = 2
 
-    Adia = np.array([Adia[idx0],Adia[idx1],Adia[idx2]])
-    Rmat = np.array([Rmat[:,idx0],Rmat[:,idx1],Rmat[:,idx2]]).T
+    Adia = np.array([Adia[idx0], Adia[idx1], Adia[idx2]])
+    Rmat = np.array([Rmat[:, idx0], Rmat[:, idx1], Rmat[:, idx2]]).T
 
     # ensure right-handedness:
-    if (np.linalg.det(Rmat)<0.):
+    if np.linalg.det(Rmat) < 0.0:
         Rmat = -Rmat
 
-    return Adia,Rmat
+    return Adia, Rmat
 
 
-def A_to_g(Adia,S):
-    """ turn the eigenvalues of the Gerloch McMeeking tensor into g matrix values """
+def A_to_g(Adia, S):
+    """turn the eigenvalues of the Gerloch McMeeking tensor into g matrix values"""
     """ S is the spin of the (pseudo)spin system """
-    fac = 6./(S*(S+1.)*(2.*S+1.))
-    gdia = np.sqrt(fac*Adia)
+    fac = 6.0 / (S * (S + 1.0) * (2.0 * S + 1.0))
+    gdia = np.sqrt(fac * Adia)
     return gdia
 
 
-def rotateVectorOpMatrix(vec,Rmat):
-    """ vec[3,dim,dim] is a matrix rep of a vector operator 
-        Rmat is a rotation matrix 
-        compute the transformed matrix rep of the vector operator"""
+def rotateVectorOpMatrix(vec, Rmat):
+    """vec[3,dim,dim] is a matrix rep of a vector operator
+    Rmat is a rotation matrix
+    compute the transformed matrix rep of the vector operator"""
 
-    vecT = np.zeros(vec.shape,dtype=vec.dtype)
+    vecT = np.zeros(vec.shape, dtype=vec.dtype)
     for ii in range(3):
         for jj in range(3):
-            vecT[ii] += Rmat[jj,ii]*vec[jj]
+            vecT[ii] += Rmat[jj, ii] * vec[jj]
     return vecT
-

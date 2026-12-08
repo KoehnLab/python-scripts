@@ -85,10 +85,14 @@ class TestDefaultGuess(unittest.TestCase):
         self.assertAlmostEqual(short.minimumDistance, 1.7, places=6)
 
         # Too short for the absolute limit: not honored
-        self.assertFalse(buildStructure(_parse("Cr1 - Cr2 0.5"), maxAttempts=1).converged)
+        self.assertFalse(
+            buildStructure(_parse("Cr1 - Cr2 0.5"), maxAttempts=1).converged
+        )
 
         # Unspecified: kept at 0.75 * (1.39 + 1.39) = 2.085 at least
-        guess = Molecule([Atom(Element.Cr, [0.0, 0.0, 0.0]), Atom(Element.Cr, [1.7, 0.0, 0.0])])
+        guess = Molecule(
+            [Atom(Element.Cr, [0.0, 0.0, 0.0]), Atom(Element.Cr, [1.7, 0.0, 0.0])]
+        )
         free = buildStructure(_parse("Cr1 - Cr2"), guess, ["Cr1", "Cr2"])
         self.assertGreaterEqual(free.minimumDistance, 0.75 * 2 * 1.39 - 1e-4)
 
@@ -97,24 +101,30 @@ class TestDefaultGuess(unittest.TestCase):
         result = buildStructure(_parse(text))
         self.assertTrue(result.converged, result.format())
         distances = np.linalg.norm(
-            result.molecule.coordinates()[:, None] - result.molecule.coordinates()[None], axis=2
+            result.molecule.coordinates()[:, None]
+            - result.molecule.coordinates()[None],
+            axis=2,
         )
         assert_almost_equal([distances[0, 1], distances[1, 2]], [1.7, 1.7], decimal=6)
 
         # Only one of the two equivalent bonds is given: the other one is waived as well
-        result = buildStructure(_parse("Cr1 - Cr2 1.7\nCr2 - Cr3\n@symmetry C2(z): Cr1<->Cr3, Cr2\n"))
+        result = buildStructure(
+            _parse("Cr1 - Cr2 1.7\nCr2 - Cr3\n@symmetry C2(z): Cr1<->Cr3, Cr2\n")
+        )
         self.assertTrue(result.converged, result.format())
         coordinates = result.molecule.coordinates()
-        assert_almost_equal(np.linalg.norm(coordinates[[0, 2]] - coordinates[1], axis=1), [1.7, 1.7], decimal=5)
+        assert_almost_equal(
+            np.linalg.norm(coordinates[[0, 2]] - coordinates[1], axis=1),
+            [1.7, 1.7],
+            decimal=5,
+        )
 
     def test_water(self):
         spec = _parse("O1 - H1 0.96\nO1 - H2 0.97\nH1 - O1 - H2 104.5")
         coords = defaultGuess(spec)
 
         assert_almost_equal(bondLengths(coords, [(0, 1), (0, 2)]), [0.96, 0.97])
-        assert_almost_equal(
-            bondAngles(coords, [(1, 0, 2)]), [math.radians(104.5)]
-        )
+        assert_almost_equal(bondAngles(coords, [(1, 0, 2)]), [math.radians(104.5)])
 
     def test_ethane_defaults(self):
         spec = _parse(ETHANE)
@@ -122,21 +132,31 @@ class TestDefaultGuess(unittest.TestCase):
 
         # sum of covalent radii (Cordero): C 0.76, H 0.31
         assert_almost_equal(bondLengths(coords, [(0, 1)]), [1.52], decimal=2)
-        assert_almost_equal(bondLengths(coords, [(0, 2), (1, 5)]), [1.07, 1.07], decimal=2)
+        assert_almost_equal(
+            bondLengths(coords, [(0, 2), (1, 5)]), [1.07, 1.07], decimal=2
+        )
 
         tetrahedral = math.radians(109.4712206)
         angles = findAngles(spec.bonds, spec.nAtoms())
-        assert_almost_equal(bondAngles(coords, angles), np.full(len(angles), tetrahedral), decimal=5)
+        assert_almost_equal(
+            bondAngles(coords, angles), np.full(len(angles), tetrahedral), decimal=5
+        )
 
         # staggered
-        for dihedral in dihedralAngles(coords, findDihedrals(spec.bonds, spec.nAtoms())):
-            self.assertAlmostEqual(_distanceToMultiple(math.degrees(dihedral), 60), 0, places=4)
+        for dihedral in dihedralAngles(
+            coords, findDihedrals(spec.bonds, spec.nAtoms())
+        ):
+            self.assertAlmostEqual(
+                _distanceToMultiple(math.degrees(dihedral), 60), 0, places=4
+            )
 
     def test_butadiene_specified_values(self):
         spec = _parse(BUTADIENE)
         coords = defaultGuess(spec)
 
-        assert_almost_equal(bondLengths(coords, [(0, 1), (1, 2), (2, 3)]), [1.34, 1.46, 1.34])
+        assert_almost_equal(
+            bondLengths(coords, [(0, 1), (1, 2), (2, 3)]), [1.34, 1.46, 1.34]
+        )
         assert_almost_equal(
             bondAngles(coords, [(0, 1, 2), (1, 2, 3)]), np.full(2, math.radians(123.5))
         )
@@ -145,8 +165,12 @@ class TestDefaultGuess(unittest.TestCase):
         )
 
         # Unspecified sp2 centers are planar by default
-        for dihedral in dihedralAngles(coords, findDihedrals(spec.bonds, spec.nAtoms())):
-            self.assertAlmostEqual(_distanceToMultiple(math.degrees(dihedral), 180), 0, places=3)
+        for dihedral in dihedralAngles(
+            coords, findDihedrals(spec.bonds, spec.nAtoms())
+        ):
+            self.assertAlmostEqual(
+                _distanceToMultiple(math.degrees(dihedral), 180), 0, places=3
+            )
 
     def test_no_overlapping_atoms(self):
         coords = defaultGuess(_parse(ETHANE))
@@ -185,15 +209,21 @@ class TestDefaultGuess(unittest.TestCase):
         ring = [index["C%d" % i] for i in range(1, 7)]
         for k in range(6):
             self.assertAlmostEqual(
-                float(np.linalg.norm(coords[ring[k]] - coords[ring[(k + 1) % 6]])), 1.52, places=6
+                float(np.linalg.norm(coords[ring[k]] - coords[ring[(k + 1) % 6]])),
+                1.52,
+                places=6,
             )
 
         # The hydrogens point away from the ring and all atoms are in one plane
         center = coords[ring].mean(axis=0)
         for i in range(1, 7):
             carbon, hydrogen = coords[index["C%d" % i]], coords[index["H%d" % i]]
-            self.assertGreater(np.linalg.norm(hydrogen - center), np.linalg.norm(carbon - center) + 0.9)
-        self.assertAlmostEqual(float(np.linalg.svd(coords - coords.mean(axis=0))[1][-1]), 0, places=8)
+            self.assertGreater(
+                np.linalg.norm(hydrogen - center), np.linalg.norm(carbon - center) + 0.9
+            )
+        self.assertAlmostEqual(
+            float(np.linalg.svd(coords - coords.mean(axis=0))[1][-1]), 0, places=8
+        )
 
     def test_ring_with_substituent_chain(self):
         # Atoms that are not part of the ring don't disturb it
@@ -206,7 +236,9 @@ class TestDefaultGuess(unittest.TestCase):
         for i in range(1, 7):
             self.assertAlmostEqual(
                 float(
-                    np.linalg.norm(coords[index["C%d" % i]] - coords[index["C%d" % (i % 6 + 1)]])
+                    np.linalg.norm(
+                        coords[index["C%d" % i]] - coords[index["C%d" % (i % 6 + 1)]]
+                    )
                 ),
                 1.52,
                 places=6,
@@ -222,15 +254,24 @@ def _fullSpecText(molecule, labels, bonds):
     coords = molecule.coordinates()
     lines = []
     for i, j in bonds:
-        lines.append("%s - %s %.10f" % (labels[i], labels[j], bondLengths(coords, [(i, j)])[0]))
+        lines.append(
+            "%s - %s %.10f" % (labels[i], labels[j], bondLengths(coords, [(i, j)])[0])
+        )
     for a in findAngles(bonds, len(labels)):
         lines.append(
-            "%s %.10f" % (" - ".join(labels[k] for k in a), math.degrees(bondAngles(coords, [a])[0]))
+            "%s %.10f"
+            % (
+                " - ".join(labels[k] for k in a),
+                math.degrees(bondAngles(coords, [a])[0]),
+            )
         )
     for d in findDihedrals(bonds, len(labels)):
         lines.append(
             "%s %.10f"
-            % (" - ".join(labels[k] for k in d), math.degrees(dihedralAngles(coords, [d])[0]))
+            % (
+                " - ".join(labels[k] for k in d),
+                math.degrees(dihedralAngles(coords, [d])[0]),
+            )
         )
     return "\n".join(lines)
 
@@ -265,7 +306,9 @@ class TestBuildStructure(unittest.TestCase):
         spec = _parse(BUTADIENE + "\nC1 - C4 3.0\nH1 - C1 - C2 119")
         start = defaultGuess(spec)
         problem = _Problem(spec, start)
-        x = (start + np.random.default_rng(1).normal(scale=0.05, size=start.shape)).ravel()
+        x = (
+            start + np.random.default_rng(1).normal(scale=0.05, size=start.shape)
+        ).ravel()
 
         for restraints in (True, False):
             analytic = problem.jacobian(x, restraints)
@@ -274,10 +317,13 @@ class TestBuildStructure(unittest.TestCase):
                 step = np.zeros(x.size)
                 step[k] = 1e-6
                 numeric[:, k] = (
-                    problem.residuals(x + step, restraints) - problem.residuals(x - step, restraints)
+                    problem.residuals(x + step, restraints)
+                    - problem.residuals(x - step, restraints)
                 ) / 2e-6
 
-            self.assertEqual(analytic.shape, (len(problem.residuals(x, restraints)), x.size))
+            self.assertEqual(
+                analytic.shape, (len(problem.residuals(x, restraints)), x.size)
+            )
             assert_almost_equal(analytic, numeric, decimal=3)
 
     def test_clash_terms(self):
@@ -296,7 +342,9 @@ class TestBuildStructure(unittest.TestCase):
         self.assertGreater(np.abs(clashes.residuals(folded)).max(), 5)
 
     def test_minimum_distance_is_reported(self):
-        result = buildStructure(_parse("O1 - H1 0.96\nO1 - H2 0.97\nH1 - O1 - H2 104.5"))
+        result = buildStructure(
+            _parse("O1 - H1 0.96\nO1 - H2 0.97\nH1 - O1 - H2 104.5")
+        )
 
         self.assertTrue(result.isSeparated())
         self.assertAlmostEqual(result.minimumDistance, 0.96, places=6)
@@ -311,7 +359,9 @@ class TestBuildStructure(unittest.TestCase):
 
     def test_atoms_never_get_closer_than_the_minimum_distance(self):
         # 5 degrees between two bonds of 1.4 Angstrom would put the outer atoms 0.12 Angstrom apart
-        result = buildStructure(_parse("C1 - C2 1.4\nC2 - C3 1.4\nC1 - C2 - C3 5"), maxAttempts=2)
+        result = buildStructure(
+            _parse("C1 - C2 1.4\nC2 - C3 1.4\nC1 - C2 - C3 5"), maxAttempts=2
+        )
         self.assertFalse(result.converged)
         # C1 and C3 are not bonded and have no explicit distance: 0.75 times the sum of the covalent radii
         self.assertGreaterEqual(result.minimumDistance, 0.75 * 2 * 0.76 - 1e-4)
@@ -324,17 +374,24 @@ class TestBuildStructure(unittest.TestCase):
                 Atom(Element.C, [0.05, 0.1, 0.0]),
             ]
         )
-        result = buildStructure(_parse("C1 - C2 1.5\nC2 - C3 1.5"), guess, ["C1", "C2", "C3"])
+        result = buildStructure(
+            _parse("C1 - C2 1.5\nC2 - C3 1.5"), guess, ["C1", "C2", "C3"]
+        )
         self.assertTrue(result.converged, result.format())
         self.assertAlmostEqual(result.minimumDistance, 0.75 * 2 * 0.76, places=6)
 
         # No effect on sensible structures: the requirement only contributes residuals if it is violated
         chain = _parse("C1 - C2 1.5\nC2 - C3 1.5")
         problem = _Problem(chain, defaultGuess(chain))
-        self.assertEqual(float(np.abs(problem.constraints[-1].residuals(defaultGuess(chain))).max()), 0.0)
+        self.assertEqual(
+            float(np.abs(problem.constraints[-1].residuals(defaultGuess(chain))).max()),
+            0.0,
+        )
 
     def test_water(self):
-        result = buildStructure(_parse("O1 - H1 0.96\nO1 - H2 0.97\nH1 - O1 - H2 104.5"))
+        result = buildStructure(
+            _parse("O1 - H1 0.96\nO1 - H2 0.97\nH1 - O1 - H2 104.5")
+        )
 
         self.assertTrue(result.converged)
         self.assertEqual(result.labels, ["O1", "H1", "H2"])
@@ -344,19 +401,26 @@ class TestBuildStructure(unittest.TestCase):
     def test_roundtrip_with_perturbed_guess(self):
         rng = np.random.default_rng(0)
         noisy = self.biphenyl.coordinates() + rng.normal(scale=0.15, size=(22, 3))
-        guess = Molecule([Atom(a.element, x) for a, x in zip(self.biphenyl.atoms, noisy)])
+        guess = Molecule(
+            [Atom(a.element, x) for a, x in zip(self.biphenyl.atoms, noisy)]
+        )
 
         result = buildStructure(_parse(self.specText), guess, self.labels)
 
         self.assertTrue(result.converged)
         self.assertEqual(result.labels, self.labels)
-        self.assertLess(_alignedRmsd(result.molecule.coordinates(), self.biphenyl.coordinates()), 1e-5)
+        self.assertLess(
+            _alignedRmsd(result.molecule.coordinates(), self.biphenyl.coordinates()),
+            1e-5,
+        )
 
     def test_roundtrip_without_guess(self):
         result = buildStructure(_parse(self.specText))
 
         self.assertTrue(result.converged)
-        self.assertLess(_alignedRmsd(result.molecule.coordinates(), self._byLabel(result)), 1e-5)
+        self.assertLess(
+            _alignedRmsd(result.molecule.coordinates(), self._byLabel(result)), 1e-5
+        )
 
     def test_underspecified_stays_close_to_guess(self):
         # Twist the bond between the rings (the only C-C bond longer than 1.45 Angstrom); nothing else should change
@@ -372,14 +436,18 @@ class TestBuildStructure(unittest.TestCase):
             return [
                 (set(bond) - {atom}).pop()
                 for bond in self.bonds
-                if atom in bond and isCarbon[(set(bond) - {atom}).pop()] and exclude not in bond
+                if atom in bond
+                and isCarbon[(set(bond) - {atom}).pop()]
+                and exclude not in bond
             ][0]
 
         dihedral = (carbonNeighbor(a, b), a, b, carbonNeighbor(b, a))
         original = math.degrees(float(dihedralAngles(coords, [dihedral])[0]))
         target = original + 20
 
-        spec = _parse("%s %.8f" % (" - ".join(self.labels[i] for i in dihedral), target))
+        spec = _parse(
+            "%s %.8f" % (" - ".join(self.labels[i] for i in dihedral), target)
+        )
         result = buildStructure(spec, self.biphenyl, self.labels, orient=False)
 
         self.assertTrue(result.converged)
@@ -387,29 +455,46 @@ class TestBuildStructure(unittest.TestCase):
 
         newCoords = result.molecule.coordinates()
         self.assertAlmostEqual(
-            float(wrapAngle(dihedralAngles(newCoords, [dihedral])[0] - math.radians(target))), 0, places=6
+            float(
+                wrapAngle(
+                    dihedralAngles(newCoords, [dihedral])[0] - math.radians(target)
+                )
+            ),
+            0,
+            places=6,
         )
 
         # All bonds and angles are unchanged ...
         assert_almost_equal(
-            bondLengths(newCoords, self.bonds), bondLengths(coords, self.bonds), decimal=4
+            bondLengths(newCoords, self.bonds),
+            bondLengths(coords, self.bonds),
+            decimal=4,
         )
         angles = findAngles(self.bonds, 22)
-        assert_almost_equal(bondAngles(newCoords, angles), bondAngles(coords, angles), decimal=4)
+        assert_almost_equal(
+            bondAngles(newCoords, angles), bondAngles(coords, angles), decimal=4
+        )
 
         # ... and so are the dihedrals within each ring
         ringDihedrals = [
-            d for d in findDihedrals(self.bonds, 22) if a not in d[1:3] or b not in d[1:3]
+            d
+            for d in findDihedrals(self.bonds, 22)
+            if a not in d[1:3] or b not in d[1:3]
         ]
         assert_almost_equal(
-            wrapAngle(dihedralAngles(newCoords, ringDihedrals) - dihedralAngles(coords, ringDihedrals)),
+            wrapAngle(
+                dihedralAngles(newCoords, ringDihedrals)
+                - dihedralAngles(coords, ringDihedrals)
+            ),
             np.zeros(len(ringDihedrals)),
             decimal=2,
         )
 
     def test_inconsistent_parameters_are_reported(self):
         # A triangle with sides 1, 1 and 5 Angstrom does not exist
-        result = buildStructure(_parse("C1 - C2 1.0\nC2 - C3 1.0\nC1 - C3 5.0"), maxAttempts=2)
+        result = buildStructure(
+            _parse("C1 - C2 1.0\nC2 - C3 1.0\nC1 - C3 5.0"), maxAttempts=2
+        )
 
         self.assertFalse(result.converged)
         self.assertEqual(result.attempts, 2)
@@ -428,7 +513,9 @@ class TestBuildStructure(unittest.TestCase):
 
         # Label N1 belongs to a carbon atom here
         with self.assertRaises(StructureSpecError):
-            buildStructure(_parse("N1 - C2 1.5"), self.biphenyl, ["N1"] + self.labels[1:])
+            buildStructure(
+                _parse("N1 - C2 1.5"), self.biphenyl, ["N1"] + self.labels[1:]
+            )
 
     def test_orient_option(self):
         spec = _parse("C1 - C2 1.5\nC2 - C3 1.5\nC1 - C2 - C3 109")
@@ -475,12 +562,16 @@ class TestFlatMolecules(unittest.TestCase):
         # The carbons form a regular hexagon (the hydrogens are not constrained to be symmetric)
         carbons = coords[[result.labels.index("C%d" % i) for i in range(1, 7)]]
         carbons = carbons - carbons.mean(axis=0)
-        assert_almost_equal(np.linalg.norm(carbons, axis=1), np.full(6, 1.40), decimal=6)
+        assert_almost_equal(
+            np.linalg.norm(carbons, axis=1), np.full(6, 1.40), decimal=6
+        )
 
         for i in range(1, 7):
             carbon = coords[result.labels.index("C%d" % i)]
             hydrogen = coords[result.labels.index("H%d" % i)]
-            self.assertAlmostEqual(float(np.linalg.norm(hydrogen - carbon)), 1.08, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(hydrogen - carbon)), 1.08, places=6
+            )
 
     def test_planar_polyene_with_dihedrals(self):
         text = "@planar\n" + BUTADIENE + "\nC2 - C3 - C4 - H5 0\nH1 - C1 - C2 - C3 180"
@@ -491,7 +582,9 @@ class TestFlatMolecules(unittest.TestCase):
         assert_almost_equal(coords[:, 2], np.zeros(len(coords)), decimal=12)
 
     def test_planar_geometry_argument(self):
-        spec = _parse("C1 - C2 1.4\nC2 - C3 1.4\nC3 - C4 1.4\nC1 - C2 - C3 120\nC2 - C3 - C4 120")
+        spec = _parse(
+            "C1 - C2 1.4\nC2 - C3 1.4\nC3 - C4 1.4\nC1 - C2 - C3 120\nC2 - C3 - C4 120"
+        )
         coords = buildStructure(spec, geometry="planar").molecule.coordinates()
         assert_almost_equal(coords[:, 2], np.zeros(4), decimal=12)
 
@@ -500,7 +593,9 @@ class TestFlatMolecules(unittest.TestCase):
         self.assertEqual(general.shape, (4, 3))
 
     def test_planar_guess_is_projected(self):
-        biphenyl, labels = readLabeledMolecule(os.path.join(data_dir, "biphenyl_aligned.xyz"))
+        biphenyl, labels = readLabeledMolecule(
+            os.path.join(data_dir, "biphenyl_aligned.xyz")
+        )
         spec = _parse("@planar\nC1 - C2 1.40")
 
         with self.assertWarns(UserWarning):
@@ -529,11 +624,17 @@ class TestFlatMolecules(unittest.TestCase):
         coords = result.molecule.coordinates()
         assert_almost_equal(coords[:, :2], np.zeros((3, 2)), decimal=12)
         assert_almost_equal(
-            np.abs(coords[result.labels.index("O1"), 2] - coords[result.labels.index("O2"), 2]), 2.33
+            np.abs(
+                coords[result.labels.index("O1"), 2]
+                - coords[result.labels.index("O2"), 2]
+            ),
+            2.33,
         )
 
     def test_linear_without_angles(self):
-        result = buildStructure(_parse("@linear\nH1 - C1 1.06\nC1 - C2 1.20\nC2 - H2 1.06"))
+        result = buildStructure(
+            _parse("@linear\nH1 - C1 1.06\nC1 - C2 1.20\nC2 - H2 1.06")
+        )
 
         self.assertTrue(result.converged)
         coords = result.molecule.coordinates()
@@ -596,7 +697,10 @@ class TestSymmetry(unittest.TestCase):
 
     @staticmethod
     def positions(result):
-        return {label: result.molecule.coordinates()[i] for i, label in enumerate(result.labels)}
+        return {
+            label: result.molecule.coordinates()[i]
+            for i, label in enumerate(result.labels)
+        }
 
     def test_water(self):
         result = buildStructure(_parse(WATER_C2V))
@@ -605,9 +709,13 @@ class TestSymmetry(unittest.TestCase):
         self.assertTrue(result.converged)
         # The parameter given for one bond applies to the equivalent one as well
         for label in ("H1", "H2"):
-            self.assertAlmostEqual(float(np.linalg.norm(xyz[label] - xyz["O1"])), 0.96, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(xyz[label] - xyz["O1"])), 0.96, places=6
+            )
         # C2v: the hydrogens are equivalent, so the geometric center lies on the symmetry axes
-        assert_almost_equal(np.linalg.norm(xyz["H1"] - xyz["O1"]), np.linalg.norm(xyz["H2"] - xyz["O1"]))
+        assert_almost_equal(
+            np.linalg.norm(xyz["H1"] - xyz["O1"]), np.linalg.norm(xyz["H2"] - xyz["O1"])
+        )
 
     def test_ammonia(self):
         result = buildStructure(_parse(AMMONIA_C3V))
@@ -615,12 +723,16 @@ class TestSymmetry(unittest.TestCase):
 
         self.assertTrue(result.converged)
         for h in ("H1", "H2", "H3"):
-            self.assertAlmostEqual(float(np.linalg.norm(xyz[h] - xyz["N1"])), 1.01, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(xyz[h] - xyz["N1"])), 1.01, places=6
+            )
 
         # The angle was only specified for one pair of hydrogens
         for a, b in (("H1", "H2"), ("H2", "H3"), ("H1", "H3")):
             u, v = xyz[a] - xyz["N1"], xyz[b] - xyz["N1"]
-            angle = math.degrees(math.acos(u @ v / np.linalg.norm(u) / np.linalg.norm(v)))
+            angle = math.degrees(
+                math.acos(u @ v / np.linalg.norm(u) / np.linalg.norm(v))
+            )
             self.assertAlmostEqual(angle, 106.7, places=4)
 
         # N is on the unique axis, which is the z axis in the standard orientation of a symmetric top
@@ -635,15 +747,32 @@ class TestSymmetry(unittest.TestCase):
         self.assertAlmostEqual(distance("C3", "C4"), 1.34, places=6)
         self.assertAlmostEqual(distance("C1", "C2"), 1.34, places=6)
         assert_almost_equal(
-            bondAngles(result.molecule.coordinates(), [(result.labels.index("C2"), result.labels.index("C3"), result.labels.index("C4"))]),
+            bondAngles(
+                result.molecule.coordinates(),
+                [
+                    (
+                        result.labels.index("C2"),
+                        result.labels.index("C3"),
+                        result.labels.index("C4"),
+                    )
+                ],
+            ),
             [math.radians(123.5)],
         )
 
         # Inversion centre (C2 axis perpendicular to the molecular plane): partners are mirrored at the centre
         center = result.molecule.coordinates().mean(axis=0)
-        for a, b in (("C1", "C4"), ("C2", "C3"), ("H1", "H5"), ("H2", "H6"), ("H3", "H4")):
+        for a, b in (
+            ("C1", "C4"),
+            ("C2", "C3"),
+            ("H1", "H5"),
+            ("H2", "H6"),
+            ("H3", "H4"),
+        ):
             assert_almost_equal(xyz[a] + xyz[b], 2 * center, decimal=8)
-        assert_almost_equal(result.molecule.coordinates()[:, 2], np.zeros(10), decimal=10)
+        assert_almost_equal(
+            result.molecule.coordinates()[:, 2], np.zeros(10), decimal=10
+        )
 
     def test_conflicting_parameters_are_rejected(self):
         with self.assertRaisesRegex(StructureSpecError, "equivalent by symmetry"):
@@ -661,7 +790,9 @@ class TestSymmetry(unittest.TestCase):
 
         # A rotation keeps the sign
         rotation = chain.replace("@symmetry i:", "@symmetry C2(z):")
-        self.assertTrue(buildStructure(_parse(rotation + "C1 - C2 - C3 - C4 60")).converged)
+        self.assertTrue(
+            buildStructure(_parse(rotation + "C1 - C2 - C3 - C4 60")).converged
+        )
 
     def test_invalid_operations(self):
         invalid = {
@@ -692,7 +823,9 @@ class TestSymmetry(unittest.TestCase):
         xyz = self.positions(result)
 
         self.assertTrue(result.converged)
-        self.assertAlmostEqual(float(np.linalg.norm(xyz["H2"] - xyz["O1"])), 0.96, places=6)
+        self.assertAlmostEqual(
+            float(np.linalg.norm(xyz["H2"] - xyz["O1"])), 0.96, places=6
+        )
 
         # A geometry that is far from the symmetry triggers a warning
         asymmetric = Molecule(
@@ -703,7 +836,11 @@ class TestSymmetry(unittest.TestCase):
             ]
         )
         with self.assertWarns(UserWarning):
-            self.assertTrue(buildStructure(_parse(WATER_C2V), asymmetric, ["O1", "H1", "H2"]).converged)
+            self.assertTrue(
+                buildStructure(
+                    _parse(WATER_C2V), asymmetric, ["O1", "H1", "H2"]
+                ).converged
+            )
 
 
 WATER_PARTIAL = """
@@ -713,10 +850,18 @@ H1 - O1 - H2 104.5
 @group C2v
 """
 
+
 # Staggered ethane in the canonical frame of D3d: C3 axis along z and C2 axes along x. Atoms: C1, C2, H1-H3 (on C1), H4-H6 (on C2)
 def _ethane() -> Molecule:
     def hydrogen(angle, z):
-        return Atom(Element.H, [1.02 * math.cos(math.radians(angle)), 1.02 * math.sin(math.radians(angle)), z])
+        return Atom(
+            Element.H,
+            [
+                1.02 * math.cos(math.radians(angle)),
+                1.02 * math.sin(math.radians(angle)),
+                z,
+            ],
+        )
 
     return Molecule(
         [Atom(Element.C, [0, 0, 0.765]), Atom(Element.C, [0, 0, -0.765])]
@@ -744,7 +889,9 @@ class TestSymmetryInference(unittest.TestCase):
             buildStructure(_parse(text))
 
         # Specifying the atoms resolves it
-        self.assertTrue(buildStructure(_parse(text.replace("...", "H1<->H2"))).converged)
+        self.assertTrue(
+            buildStructure(_parse(text.replace("...", "H1<->H2"))).converged
+        )
 
     def test_point_group_without_atoms(self):
         # The operations of a point group are consistent with each other, which determines the atoms (up to equivalent choices),
@@ -753,7 +900,9 @@ class TestSymmetryInference(unittest.TestCase):
             result = buildStructure(_parse(text))
             self.assertTrue(result.converged)
             coords = result.molecule.coordinates()
-            self.assertAlmostEqual(float(np.linalg.norm(coords[2] - coords[0])), 0.96, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(coords[2] - coords[0])), 0.96, places=6
+            )
 
     def test_high_symmetry_groups(self):
         methane = "C1 - H1 1.087\nC1 - H2\nC1 - H3\nC1 - H4\nH1 - C1 - H2 109.4712206\n@group Td\n"
@@ -761,7 +910,9 @@ class TestSymmetryInference(unittest.TestCase):
         self.assertTrue(result.converged, result.format())
         coords = result.molecule.coordinates()
         for i in range(1, 5):
-            self.assertAlmostEqual(float(np.linalg.norm(coords[i] - coords[0])), 1.087, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(coords[i] - coords[0])), 1.087, places=6
+            )
 
         # The parameters tell which fluorines are opposite to each other: the symmetry alone could not
         sf6 = "\n".join(
@@ -771,21 +922,37 @@ class TestSymmetryInference(unittest.TestCase):
         result = buildStructure(_parse(sf6))
         self.assertTrue(result.converged, result.format())
         xyz = dict(zip(result.labels, result.molecule.coordinates()))
-        self.assertAlmostEqual(float(np.linalg.norm(xyz["F1"] - xyz["F2"])), 2 * 1.564, places=6)
-        self.assertAlmostEqual(float(np.linalg.norm(xyz["F1"] - xyz["F3"])), 1.564 * math.sqrt(2), places=6)
+        self.assertAlmostEqual(
+            float(np.linalg.norm(xyz["F1"] - xyz["F2"])), 2 * 1.564, places=6
+        )
+        self.assertAlmostEqual(
+            float(np.linalg.norm(xyz["F1"] - xyz["F3"])), 1.564 * math.sqrt(2), places=6
+        )
 
         benzene = (
             "@planar\n"
-            + "".join("C%d - C%d%s\n" % (i, i % 6 + 1, " 1.397" if i == 1 else "") for i in range(1, 7))
-            + "".join("C%d - H%d%s\n" % (i, i, " 1.084" if i == 1 else "") for i in range(1, 7))
+            + "".join(
+                "C%d - C%d%s\n" % (i, i % 6 + 1, " 1.397" if i == 1 else "")
+                for i in range(1, 7)
+            )
+            + "".join(
+                "C%d - H%d%s\n" % (i, i, " 1.084" if i == 1 else "")
+                for i in range(1, 7)
+            )
             + "@group D6h\n"
         )
         result = buildStructure(_parse(benzene))
         self.assertTrue(result.converged, result.format())
         xyz = dict(zip(result.labels, result.molecule.coordinates()))
         for i in range(1, 7):
-            self.assertAlmostEqual(float(np.linalg.norm(xyz["C%d" % i] - xyz["C%d" % (i % 6 + 1)])), 1.397, places=6)
-            self.assertAlmostEqual(float(np.linalg.norm(xyz["C%d" % i] - xyz["H%d" % i])), 1.084, places=6)
+            self.assertAlmostEqual(
+                float(np.linalg.norm(xyz["C%d" % i] - xyz["C%d" % (i % 6 + 1)])),
+                1.397,
+                places=6,
+            )
+            self.assertAlmostEqual(
+                float(np.linalg.norm(xyz["C%d" % i] - xyz["H%d" % i])), 1.084, places=6
+            )
 
     def test_inconsistent_operations(self):
         # C3 and S4 of a tetrahedron have to permute the hydrogens consistently
@@ -796,7 +963,11 @@ class TestSymmetryInference(unittest.TestCase):
         with self.assertRaisesRegex(StructureSpecError, "inconsistent with each other"):
             buildStructure(_parse(text))
 
-        self.assertTrue(buildStructure(_parse(text.replace("H1->H2->H4->H3", "H1->H2->H3->H4"))).converged)
+        self.assertTrue(
+            buildStructure(
+                _parse(text.replace("H1->H2->H4->H3", "H1->H2->H3->H4"))
+            ).converged
+        )
 
     def test_group_with_starting_geometry(self):
         guess = Molecule(
@@ -811,7 +982,9 @@ class TestSymmetryInference(unittest.TestCase):
 
         self.assertTrue(result.converged)
         coords = result.molecule.coordinates()
-        self.assertAlmostEqual(float(np.linalg.norm(coords[2] - coords[0])), 0.96, places=6)
+        self.assertAlmostEqual(
+            float(np.linalg.norm(coords[2] - coords[0])), 0.96, places=6
+        )
 
     def test_partial_list_with_ellipsis(self):
         # The cycle H1->H2 is completed to H1->H2->H3, a swap would not be compatible with a rotation by 120 degrees
@@ -840,27 +1013,42 @@ class TestSymmetryInference(unittest.TestCase):
 
         coords = result.molecule.coordinates()
         index = {label: i for i, label in enumerate(result.labels)}
-        distance = lambda a, b: float(np.linalg.norm(coords[index[a]] - coords[index[b]]))
+        distance = lambda a, b: float(
+            np.linalg.norm(coords[index[a]] - coords[index[b]])
+        )
 
         # Everything follows from the three given parameters
-        for carbon, hydrogens in (("C1", ("H1", "H2", "H3")), ("C2", ("H4", "H5", "H6"))):
+        for carbon, hydrogens in (
+            ("C1", ("H1", "H2", "H3")),
+            ("C2", ("H4", "H5", "H6")),
+        ):
             for h in hydrogens:
                 self.assertAlmostEqual(distance(carbon, h), 1.09, places=6)
         self.assertAlmostEqual(distance("H1", "H2"), distance("H2", "H3"), places=6)
         self.assertAlmostEqual(distance("H1", "H2"), distance("H5", "H6"), places=6)
         # staggered: all H-C-C-H dihedrals are 60, 180 or -60 degrees
-        for dihedral in dihedralAngles(coords, [(index["H1"], 0, 1, index["H4"]), (index["H1"], 0, 1, index["H5"])]):
-            self.assertAlmostEqual(_distanceToMultiple(math.degrees(float(dihedral)), 60), 0, places=4)
+        for dihedral in dihedralAngles(
+            coords, [(index["H1"], 0, 1, index["H4"]), (index["H1"], 0, 1, index["H5"])]
+        ):
+            self.assertAlmostEqual(
+                _distanceToMultiple(math.degrees(float(dihedral)), 60), 0, places=4
+            )
 
         # Without a geometry, the mapping of the hydrogens is determined up to equivalent choices
         result = buildStructure(
-            _parse("C1 - C2 1.53\nC1 - H1 1.09\nC1 - H2\nC1 - H3\nC2 - H4\nC2 - H5\nC2 - H6\nH1 - C1 - C2 111\n@group D3d")
+            _parse(
+                "C1 - C2 1.53\nC1 - H1 1.09\nC1 - H2\nC1 - H3\nC2 - H4\nC2 - H5\nC2 - H6\nH1 - C1 - C2 111\n@group D3d"
+            )
         )
         self.assertTrue(result.converged, result.format())
         coords = result.molecule.coordinates()
         index = {label: i for i, label in enumerate(result.labels)}
-        for dihedral in dihedralAngles(coords, [(index["H1"], 0, 1, index["H4"]), (index["H1"], 0, 1, index["H5"])]):
-            self.assertAlmostEqual(_distanceToMultiple(math.degrees(float(dihedral)), 60), 0, places=4)
+        for dihedral in dihedralAngles(
+            coords, [(index["H1"], 0, 1, index["H4"]), (index["H1"], 0, 1, index["H5"])]
+        ):
+            self.assertAlmostEqual(
+                _distanceToMultiple(math.degrees(float(dihedral)), 60), 0, places=4
+            )
 
 
 # Benzyne (planar, C2v): C1 and C2 are the dehydro carbons. The molecular plane is the xy plane, the C2 axis (through the middle of
@@ -902,7 +1090,9 @@ class TestRings(unittest.TestCase):
         self.assertGreater(distances.min(), 1.05)
 
         ring = [index["C%d" % i] for i in range(1, 7)]
-        angles = bondAngles(coords, [(ring[k - 1], ring[k], ring[(k + 1) % 6]) for k in range(6)])
+        angles = bondAngles(
+            coords, [(ring[k - 1], ring[k], ring[(k + 1) % 6]) for k in range(6)]
+        )
         assert_almost_equal(
             np.degrees(angles), [126.41, 126.41, 111.2, 122.4, 122.4, 111.2], decimal=0
         )
@@ -910,13 +1100,18 @@ class TestRings(unittest.TestCase):
 
         # C2v symmetry: C3/C6 and C4/C5 are equivalent
         for a, b in (("C3", "C6"), ("C4", "C5"), ("H1", "H4"), ("H2", "H3")):
-            assert_almost_equal(coords[index[a]] * [-1, 1, 1], coords[index[b]], decimal=6)
+            assert_almost_equal(
+                coords[index[a]] * [-1, 1, 1], coords[index[b]], decimal=6
+            )
 
     def test_missing_hydrogen_bonds_are_reported(self):
         # C1-H5 and C2-H2 are wrong: Benzyne has no hydrogen on C1 and C2, and H2 sits on C4 only. This breaks the symmetry, which
         # the error message has to point out
         text = BENZYNE.replace("C5 - C6\n", "C5 - C6\nC1 - H5\nC2 - H2\n")
-        with self.assertRaisesRegex(StructureSpecError, "C2\\(y\\).*breaks down at H5 \\(H, 1 bond: C1\\).*C1 is moved to C2.*H2 has different bonds \\(H2: 2 bonds: C2, C4\\)"):
+        with self.assertRaisesRegex(
+            StructureSpecError,
+            "C2\\(y\\).*breaks down at H5 \\(H, 1 bond: C1\\).*C1 is moved to C2.*H2 has different bonds \\(H2: 2 bonds: C2, C4\\)",
+        ):
             buildStructure(_parse(text))
 
 

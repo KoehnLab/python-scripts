@@ -9,12 +9,21 @@ import tempfile
 import unittest
 from typing import Union
 
-from koehnlab.sweep import PlanOptions, Templates, parse_sweep, plan_sweep, read_template_directory, write_sweep
+from koehnlab.sweep import (
+    PlanOptions,
+    Templates,
+    parse_sweep,
+    plan_sweep,
+    read_template_directory,
+    write_sweep,
+)
 
 script_dir = os.path.dirname(os.path.realpath(__file__))
 turbomole_dir = os.path.join(script_dir, "..", "docs", "examples", "sweep_turbomole")
 
-_spec = importlib.util.spec_from_file_location("create_sweep", os.path.join(script_dir, "..", "scripts", "create_sweep.py"))
+_spec = importlib.util.spec_from_file_location(
+    "create_sweep", os.path.join(script_dir, "..", "scripts", "create_sweep.py")
+)
 assert _spec is not None and _spec.loader is not None
 create_sweep = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(create_sweep)
@@ -32,7 +41,9 @@ class TemplateDirTestCase(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def put(self, relative: str, content: Union[str, bytes], executable: bool = False) -> str:
+    def put(
+        self, relative: str, content: Union[str, bytes], executable: bool = False
+    ) -> str:
         path = os.path.join(self.template, relative)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if isinstance(content, bytes):
@@ -53,7 +64,9 @@ class TemplateDirTestCase(unittest.TestCase):
     def plan(self, no_render=(), **options):
         directory, problems = read_template_directory(self.template, no_render)
         self.assertEqual(problems, [])
-        return plan_sweep(self.sweep(), Templates(directory=directory), PlanOptions(**options))
+        return plan_sweep(
+            self.sweep(), Templates(directory=directory), PlanOptions(**options)
+        )
 
 
 class TestReadTemplateDirectory(TemplateDirTestCase):
@@ -66,8 +79,12 @@ class TestReadTemplateDirectory(TemplateDirTestCase):
         directory, problems = read_template_directory(self.template)
         self.assertEqual(problems, [])
         files = {f.path: f for f in directory.files}
-        self.assertEqual(sorted(files), ["blob.bin", "control", "run.sh", "sub/deep/data"])
-        self.assertEqual(files["control"].text, "x={{ x }}\r\n")  # line endings are kept
+        self.assertEqual(
+            sorted(files), ["blob.bin", "control", "run.sh", "sub/deep/data"]
+        )
+        self.assertEqual(
+            files["control"].text, "x={{ x }}\r\n"
+        )  # line endings are kept
         self.assertIsNone(files["blob.bin"].text)
         self.assertTrue(files["run.sh"].executable)
         self.assertFalse(files["control"].executable)
@@ -78,21 +95,29 @@ class TestReadTemplateDirectory(TemplateDirTestCase):
         self.put("sub/b.dat", "{{ x }}")
         self.put("sub/c.txt", "{{ x }}")
         directory, _ = read_template_directory(self.template, ["*.dat", "a.txt"])
-        self.assertEqual({f.path: f.text is None for f in directory.files}, {"a.txt": True, "sub/b.dat": True, "sub/c.txt": False})
+        self.assertEqual(
+            {f.path: f.text is None for f in directory.files},
+            {"a.txt": True, "sub/b.dat": True, "sub/c.txt": False},
+        )
 
     def test_problems_are_reported(self):
-        self.assertEqual(len(read_template_directory(os.path.join(self.dir, "missing"))[1]), 1)
+        self.assertEqual(
+            len(read_template_directory(os.path.join(self.dir, "missing"))[1]), 1
+        )
         self.put("ok", "x")
-        os.symlink(os.path.join(self.dir, "nowhere"), os.path.join(self.template, "broken"))
+        os.symlink(
+            os.path.join(self.dir, "nowhere"), os.path.join(self.template, "broken")
+        )
         _, problems = read_template_directory(self.template)
         self.assertEqual(len(problems), 1)
         self.assertIn("broken", problems[0])
 
-
     def test_symbolic_link_to_a_directory_is_reported(self):
         self.put("ok", "x")
         os.makedirs(os.path.join(self.dir, "elsewhere"))
-        os.symlink(os.path.join(self.dir, "elsewhere"), os.path.join(self.template, "linked"))
+        os.symlink(
+            os.path.join(self.dir, "elsewhere"), os.path.join(self.template, "linked")
+        )
         _, problems = read_template_directory(self.template)
         self.assertEqual(len(problems), 1)
         self.assertIn("linked", problems[0])
@@ -121,7 +146,11 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
     def test_combined_with_skeleton_and_run_script(self):
         self.put("control", "{{ x }}")
         directory, _ = read_template_directory(self.template)
-        plan = plan_sweep(self.sweep(), Templates("input {{ x }}", "run {{ x }}", directory), PlanOptions(basename="c"))
+        plan = plan_sweep(
+            self.sweep(),
+            Templates("input {{ x }}", "run {{ x }}", directory),
+            PlanOptions(basename="c"),
+        )
         self.assertEqual(plan.problems, [])
         self.assertEqual(sorted(plan.cases[0].files), ["c_a.inp", "control", "run"])
         self.assertEqual(plan.cases[0].run_script, "run")
@@ -131,7 +160,9 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
         self.put("{{ nothing }}.txt", "x")
         plan = self.plan()
         self.assertEqual(len(plan.problems), 2)
-        self.assertTrue(any("template file 'control'" in p and "typo" in p for p in plan.problems))
+        self.assertTrue(
+            any("template file 'control'" in p and "typo" in p for p in plan.problems)
+        )
         self.assertTrue(any("name '{{ nothing }}.txt'" in p for p in plan.problems))
 
     def test_invalid_placeholders_in_files_and_names(self):
@@ -139,7 +170,12 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
         self.put("{{ x y }}.txt", "x")
         plan = self.plan()
         self.assertEqual(len(plan.problems), 2)
-        self.assertTrue(any("template file 'control'" in p and "{{ not a key }}" in p for p in plan.problems))
+        self.assertTrue(
+            any(
+                "template file 'control'" in p and "{{ not a key }}" in p
+                for p in plan.problems
+            )
+        )
         self.assertTrue(any("name '{{ x y }}.txt'" in p for p in plan.problems))
 
     def test_colliding_and_invalid_names(self):
@@ -148,7 +184,9 @@ class TestPlanTemplateDirectory(TemplateDirTestCase):
         plan = plan_sweep(self.sweep(), Templates("input", None, directory))
         self.assertTrue(any("several files" in p for p in plan.problems))
 
-        spec, _ = parse_sweep({"include": [{"name": "c", "parameters": {"x": "../up"}}]})
+        spec, _ = parse_sweep(
+            {"include": [{"name": "c", "parameters": {"x": "../up"}}]}
+        )
         plan = plan_sweep(spec, Templates(directory=directory))
         self.assertTrue(any("invalid path component" in p for p in plan.problems))
 
@@ -171,7 +209,10 @@ class TestWriteTemplateDirectory(TemplateDirTestCase):
         result = write_sweep(self.plan(), self.out)
         self.assertEqual(result.problems, [])
         case = os.path.join(self.out, "b")
-        self.assertEqual(sorted(os.listdir(case)), ["blob.bin", "control", "empty_b", "run.sh", "sub"])
+        self.assertEqual(
+            sorted(os.listdir(case)),
+            ["blob.bin", "control", "empty_b", "run.sh", "sub"],
+        )
         with open(os.path.join(case, "control"), "rb") as f:
             self.assertEqual(f.read(), b"x=b\r\n")
         with open(os.path.join(case, "blob.bin"), "rb") as f:
@@ -197,7 +238,12 @@ class TestScriptTemplateDir(TemplateDirTestCase):
 
     def test_turbomole_example(self):
         code, out, err = self.run_script(
-            "-s", os.path.join(turbomole_dir, "sweep.json"), "-t", os.path.join(turbomole_dir, "template"), "-o", self.out
+            "-s",
+            os.path.join(turbomole_dir, "sweep.json"),
+            "-t",
+            os.path.join(turbomole_dir, "template"),
+            "-o",
+            self.out,
         )
         self.assertEqual(code, 0, err)
         self.assertIn("Created 8 case(s)", out)
@@ -207,8 +253,12 @@ class TestScriptTemplateDir(TemplateDirTestCase):
                 f.read(),
                 "$title\nb3-lyp / def2-TZVP\n$symmetry c1\n$atoms\n    basis = he def2-TZVP\n$scfconv 6\n$dft\n    functional b3-lyp\n$end\n",
             )
-        self.assertEqual(sorted(os.listdir(os.path.join(case, "scripts"))), ["run_b3-lyp.sh"])
-        self.assertTrue(os.access(os.path.join(case, "scripts", "run_b3-lyp.sh"), os.X_OK))
+        self.assertEqual(
+            sorted(os.listdir(os.path.join(case, "scripts"))), ["run_b3-lyp.sh"]
+        )
+        self.assertTrue(
+            os.access(os.path.join(case, "scripts", "run_b3-lyp.sh"), os.X_OK)
+        )
         with open(os.path.join(case, "coord")) as f:
             self.assertIn("$user-defined bonds", f.read())  # dollar keywords survive
 
@@ -218,16 +268,25 @@ class TestScriptTemplateDir(TemplateDirTestCase):
         self.assertEqual(code, 1)
         self.assertIn("--skeleton and/or --template-dir", err)
         skeleton = self.put("skel.txt", "{{ basis }}{{ functional }}{{ scfconv }}")
-        code, _, err = self.run_script("-s", spec, "-i", skeleton, "--no-render", "*.x", "-o", self.out)
+        code, _, err = self.run_script(
+            "-s", spec, "-i", skeleton, "--no-render", "*.x", "-o", self.out
+        )
         self.assertEqual(code, 1)
         self.assertIn("--template-dir", err)
-        self.assertEqual(self.run_script("-s", spec, "-t", os.path.join(self.dir, "missing"), "-o", self.out)[0], 1)
+        self.assertEqual(
+            self.run_script(
+                "-s", spec, "-t", os.path.join(self.dir, "missing"), "-o", self.out
+            )[0],
+            1,
+        )
 
     def test_no_render_option(self):
         self.put("control", "{{ x }}")
         self.put("raw.txt", "{{ untouched }}")
         spec = self.put("spec.json", '{"axes": [{"key": "x", "values": [1]}]}')
-        code, _, err = self.run_script("-s", spec, "-t", self.template, "--no-render", "raw.txt", "-o", self.out)
+        code, _, err = self.run_script(
+            "-s", spec, "-t", self.template, "--no-render", "raw.txt", "-o", self.out
+        )
         self.assertEqual(code, 0, err)
         with open(os.path.join(self.out, "1", "raw.txt")) as f:
             self.assertEqual(f.read(), "{{ untouched }}")

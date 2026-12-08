@@ -51,7 +51,9 @@ class TestBuildStructureScript(unittest.TestCase):
         return code, err.getvalue()
 
     def test_water(self):
-        spec = self.write("water.txt", "O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n")
+        spec = self.write(
+            "water.txt", "O1 - H1 0.96\nO1 - H2 0.96\nH1 - O1 - H2 104.5\n"
+        )
         output = self.path("water.xyz")
 
         code, err = self.run_script("-i", spec, "-o", output, "--labels", "-v")
@@ -60,7 +62,11 @@ class TestBuildStructureScript(unittest.TestCase):
         self.assertIn("H1 - O1 - H2", err)
         molecule, labels = readLabeledMolecule(output)
         self.assertEqual(labels, ["O1", "H1", "H2"])
-        assert_almost_equal(np.linalg.norm(molecule.coordinates()[1] - molecule.coordinates()[0]), 0.96, decimal=6)
+        assert_almost_equal(
+            np.linalg.norm(molecule.coordinates()[1] - molecule.coordinates()[0]),
+            0.96,
+            decimal=6,
+        )
 
         # Without --labels, plain element symbols are written
         plain = self.path("plain.xyz")
@@ -73,7 +79,13 @@ class TestBuildStructureScript(unittest.TestCase):
         output = self.path("out.xyz")
 
         code, _ = self.run_script(
-            "-i", spec, "-o", output, "--guess", os.path.join(data_dir, "biphenyl_aligned.xyz"), "--planar"
+            "-i",
+            spec,
+            "-o",
+            output,
+            "--guess",
+            os.path.join(data_dir, "biphenyl_aligned.xyz"),
+            "--planar",
         )
 
         self.assertEqual(code, 0)
@@ -100,7 +112,10 @@ class TestBuildStructureScript(unittest.TestCase):
         self.assertEqual(self.run_script("-i", spec, "-o", output, "--labels")[0], 0)
         molecule, labels = readLabeledMolecule(output)
         distances = [
-            np.linalg.norm(molecule.coordinates()[labels.index(a)] - molecule.coordinates()[labels.index("N1")])
+            np.linalg.norm(
+                molecule.coordinates()[labels.index(a)]
+                - molecule.coordinates()[labels.index("N1")]
+            )
             for a in ("H1", "H2", "H3")
         ]
         assert_almost_equal(distances, np.full(3, 1.01), decimal=6)
@@ -111,14 +126,23 @@ class TestBuildStructureScript(unittest.TestCase):
         self.assertIn("orient", err)
 
     def test_point_group_with_guess(self):
-        spec = self.write("water.txt", "O1 - H1 0.96\nO1 - H2\nH1 - O1 - H2 104.5\n@group C2v\n")
-        guess = self.write("guess.xyz", "3\n\nO1 0 0 0\nH1 0.76 0 -0.52\nH2 -0.76 0 -0.52\n")
+        spec = self.write(
+            "water.txt", "O1 - H1 0.96\nO1 - H2\nH1 - O1 - H2 104.5\n@group C2v\n"
+        )
+        guess = self.write(
+            "guess.xyz", "3\n\nO1 0 0 0\nH1 0.76 0 -0.52\nH2 -0.76 0 -0.52\n"
+        )
         output = self.path("out.xyz")
 
-        self.assertEqual(self.run_script("-i", spec, "-o", output, "-g", guess, "--labels")[0], 0)
+        self.assertEqual(
+            self.run_script("-i", spec, "-o", output, "-g", guess, "--labels")[0], 0
+        )
         molecule, labels = readLabeledMolecule(output)
         distances = [
-            np.linalg.norm(molecule.coordinates()[labels.index(h)] - molecule.coordinates()[labels.index("O1")])
+            np.linalg.norm(
+                molecule.coordinates()[labels.index(h)]
+                - molecule.coordinates()[labels.index("O1")]
+            )
             for h in ("H1", "H2")
         ]
         assert_almost_equal(distances, [0.96, 0.96], decimal=6)
@@ -128,7 +152,10 @@ class TestBuildStructureScript(unittest.TestCase):
         self.assertEqual(self.run_script("-i", spec, "-o", output)[0], 0)
 
         # A single mirror plane is ambiguous
-        single = self.write("single.txt", "O1 - H1 0.96\nO1 - H2\nH1 - O1 - H2 104.5\n@symmetry sigma(y): ...\n")
+        single = self.write(
+            "single.txt",
+            "O1 - H1 0.96\nO1 - H2\nH1 - O1 - H2 104.5\n@symmetry sigma(y): ...\n",
+        )
         code, err = self.run_script("-i", single, "-o", output)
         self.assertEqual(code, 2)
         self.assertIn("ambiguous", err)
@@ -136,7 +163,9 @@ class TestBuildStructureScript(unittest.TestCase):
     def test_failure_exit_codes(self):
         # inconsistent parameters
         spec = self.write("bad.txt", "C1 - C2 1.0\nC2 - C3 1.0\nC1 - C3 5.0\n")
-        code, err = self.run_script("-i", spec, "-o", self.path("o.xyz"), "--max-attempts", "1")
+        code, err = self.run_script(
+            "-i", spec, "-o", self.path("o.xyz"), "--max-attempts", "1"
+        )
         self.assertEqual(code, 1)
         self.assertIn("not satisfied", err)
 
@@ -147,12 +176,17 @@ class TestBuildStructureScript(unittest.TestCase):
         self.assertIn("invalid.txt:1", err)
 
         # missing file
-        code, _ = self.run_script("-i", self.path("missing.txt"), "-o", self.path("o.xyz"))
+        code, _ = self.run_script(
+            "-i", self.path("missing.txt"), "-o", self.path("o.xyz")
+        )
         self.assertEqual(code, 2)
 
         # contradicting options
         self.assertNotEqual(
-            self.run_script("-i", spec, "-o", self.path("o.xyz"), "--planar", "--linear")[0], 0
+            self.run_script(
+                "-i", spec, "-o", self.path("o.xyz"), "--planar", "--linear"
+            )[0],
+            0,
         )
 
 

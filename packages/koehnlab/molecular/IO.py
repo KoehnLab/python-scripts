@@ -114,9 +114,7 @@ def readLabeledMolecule(
     elif not any(labeled):
         labels = generateLabels(elements)
     else:
-        raise RuntimeError(
-            "XYZ file '%s' mixes labeled and unlabeled atoms" % path
-        )
+        raise RuntimeError("XYZ file '%s' mixes labeled and unlabeled atoms" % path)
 
     if len(set(labels)) != len(labels):
         raise RuntimeError("XYZ file '%s' contains duplicate atom labels" % path)
@@ -135,7 +133,8 @@ def writeMolecule(
     labels: Optional[Sequence[str]] = None,
 ) -> None:
     """Writes the given Molecule's geometry to a file at the given path and in the specified format.
-    If labels are given, they are written instead of the plain element symbols (one label per atom)."""
+    If labels are given, they are written instead of the plain element symbols (one label per atom).
+    """
     if fmt != FileFormat.XYZ:
         raise RuntimeError("Unsupported file format %s" % str(fmt))
 

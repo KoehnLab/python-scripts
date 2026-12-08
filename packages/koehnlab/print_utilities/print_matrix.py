@@ -19,7 +19,7 @@ def printMat(
     useLabels: bool = True,
     triangle: bool = False,
     dtype: Optional[Type[Any]] = None,
-    file: TextIO = sys.stdout
+    file: TextIO = sys.stdout,
 ) -> None:
     """Print the entries of the given matrix (or vector) in a easily readable format
     matrix      --  Matrix or vector to print
@@ -92,7 +92,11 @@ def printMat(
             # Print column labels
             print((" " * (rowLabelWidth + 1)) + "|", end="", file=file)
             for col in range(nColsInBatch):
-                print(colLabelFmt.format(batchNum * colsPerLine + col + 1), end="|", file=file)
+                print(
+                    colLabelFmt.format(batchNum * colsPerLine + col + 1),
+                    end="|",
+                    file=file,
+                )
             print("", file=file)
 
         for row in range(startRow, startRow + nPrintRows):

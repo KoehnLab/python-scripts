@@ -6,8 +6,15 @@ import unittest
 
 from koehnlab.io.molpro_extract import ExtractionSpec, select_records
 from koehnlab.io.molpro_xml import (
-    parse_molpro_xml, find_xml_files, find_input_file, hill_formula, xyz_names_from_input, charge_suffix, name_molecules, ParseResult,
-    Record
+    parse_molpro_xml,
+    find_xml_files,
+    find_input_file,
+    hill_formula,
+    xyz_names_from_input,
+    charge_suffix,
+    name_molecules,
+    ParseResult,
+    Record,
 )
 
 script_dir: str = os.path.dirname(os.path.realpath(__file__))
@@ -27,7 +34,9 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual(energy.method, "RHF")
         self.assertEqual(energy.value, -38.0)
         self.assertTrue(energy.principal)
-        self.assertEqual((energy.state, energy.irrep, energy.multiplicity), (1, "a1", 2))
+        self.assertEqual(
+            (energy.state, energy.irrep, energy.multiplicity), (1, "a1", 2)
+        )
         self.assertEqual(energy.point_group, "C2v")
         self.assertEqual(energy.command, "DF-RHF-SCF")
         self.assertEqual(energy.elements, ("C", "H"))
@@ -54,7 +63,9 @@ class TestMolproXmlParser(unittest.TestCase):
         cmrcc = [r for r in self.result.records if r.command == "DF-CMRCC"]
         self.assertEqual(cmrcc[0].messages, ("Warning: Reference energies differ",))
         self.assertFalse(cmrcc[0].errored)
-        self.assertTrue(any("Reference energies differ" in p for p in self.result.problems))
+        self.assertTrue(
+            any("Reference energies differ" in p for p in self.result.problems)
+        )
 
     def test_nested_steps(self):
         nested = [r for r in self.result.records if r.parent_command == "OPTG"]
@@ -70,7 +81,9 @@ class TestMolproXmlParser(unittest.TestCase):
         self.assertEqual({r.basis_set for r in result.records}, {"DEF2-TZVP"})
 
     def test_date(self):
-        self.assertEqual({r.date for r in self.result.records}, {"2026-11-19T14:07:21+01:00"})
+        self.assertEqual(
+            {r.date for r in self.result.records}, {"2026-11-19T14:07:21+01:00"}
+        )
         result = parse_molpro_xml(os.path.join(data_dir, "dft_dispersion.xml"))
         self.assertEqual({r.date for r in result.records}, {None})
 
@@ -90,15 +103,40 @@ class TestMolproXmlParser(unittest.TestCase):
 
     def test_find_xml_files(self):
         found = find_xml_files(data_dir)
-        self.assertEqual([os.path.basename(f) for f in found], ["casscf_frozen_core.xml", "dft_dispersion.xml", "h2o.xml", "invalid.xml", "multi_step.xml"])
+        self.assertEqual(
+            [os.path.basename(f) for f in found],
+            [
+                "casscf_frozen_core.xml",
+                "dft_dispersion.xml",
+                "h2o.xml",
+                "invalid.xml",
+                "multi_step.xml",
+            ],
+        )
         self.assertEqual(find_xml_files(found[4]), [found[4]])
 
 
 def _record(job_index=0, elements=(), charge=None):
     return Record(
-        source_path="x", job_index=job_index, step_index=0, command="C", commandset=None, parent_command=None,
-        last_nested=False, property="Energy", method=None, value=1.0, raw_value="1.0", principal=True, state=None,
-        irrep=None, multiplicity=None, basis_set=None, functional=None, elements=elements, charge=charge,
+        source_path="x",
+        job_index=job_index,
+        step_index=0,
+        command="C",
+        commandset=None,
+        parent_command=None,
+        last_nested=False,
+        property="Energy",
+        method=None,
+        value=1.0,
+        raw_value="1.0",
+        principal=True,
+        state=None,
+        irrep=None,
+        multiplicity=None,
+        basis_set=None,
+        functional=None,
+        elements=elements,
+        charge=charge,
     )
 
 
@@ -120,20 +158,29 @@ class TestSymmetry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "a.xml")
             with open(path, "w") as f:
-                f.write(_SYMMETRY_XML % (symmetry, state_symmetry, second_symmetry, tail))
+                f.write(
+                    _SYMMETRY_XML % (symmetry, state_symmetry, second_symmetry, tail)
+                )
             return parse_molpro_xml(path)
 
     def test_point_group_and_irreps_from_the_table(self):
-        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="D2h"/></cml:molecule><symmetry>'
-                '<irreducibleRepresentation index="1" id="Ag"/><irreducibleRepresentation index="2" id="B3u"/>'
-                '</symmetry></molecule>')
+        tail = (
+            '<molecule><cml:molecule><cml:symmetry pointGroup="D2h"/></cml:molecule><symmetry>'
+            '<irreducibleRepresentation index="1" id="Ag"/><irreducibleRepresentation index="2" id="B3u"/>'
+            "</symmetry></molecule>"
+        )
         result = self._parse('<cml:symmetry pointGroup="D2H"/>', 1, 2, tail)
-        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("D2h", "ag"), ("D2h", "b3u")])
+        self.assertEqual(
+            [(r.point_group, r.irrep) for r in result.records],
+            [("D2h", "ag"), ("D2h", "b3u")],
+        )
 
     def test_double_quote_becomes_double_prime(self):
-        tail = ('<molecule><cml:molecule><cml:symmetry pointGroup="Cs"/></cml:molecule><symmetry>'
-                '<irreducibleRepresentation index="1" id="A\'"/><irreducibleRepresentation index="2" id="A&quot;"/>'
-                '</symmetry></molecule>')
+        tail = (
+            '<molecule><cml:molecule><cml:symmetry pointGroup="Cs"/></cml:molecule><symmetry>'
+            '<irreducibleRepresentation index="1" id="A\'"/><irreducibleRepresentation index="2" id="A&quot;"/>'
+            "</symmetry></molecule>"
+        )
         result = self._parse('<cml:symmetry pointGroup="Cs"/>', 1, 2, tail)
         self.assertEqual([r.irrep for r in result.records], ["a'", "a''"])
         # Without a table, the standard irreps are used
@@ -142,7 +189,9 @@ class TestSymmetry(unittest.TestCase):
 
     def test_c1_and_standard_irreps_without_table(self):
         result = self._parse('<cml:symmetry pointGroup="C1"/>', 1, 1)
-        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C1", "a")] * 2)
+        self.assertEqual(
+            [(r.point_group, r.irrep) for r in result.records], [("C1", "a")] * 2
+        )
         result = self._parse('<cml:symmetry pointGroup="C2v"/>', 2, 4)
         self.assertEqual([r.irrep for r in result.records], ["b1", "a2"])
 
@@ -166,7 +215,10 @@ class TestSymmetry(unittest.TestCase):
             with open(path, "w") as f:
                 f.write(xml)
             result = parse_molpro_xml(path)
-        self.assertEqual([(r.point_group, r.irrep) for r in result.records], [("C2v", "a2"), ("C2v", "a1")])
+        self.assertEqual(
+            [(r.point_group, r.irrep) for r in result.records],
+            [("C2v", "a2"), ("C2v", "a1")],
+        )
         self.assertFalse([p for p in result.problems if "irrep" in p])
 
     def test_unknown_irrep_is_reported(self):
@@ -177,27 +229,43 @@ class TestSymmetry(unittest.TestCase):
 
 class TestMoleculeNaming(unittest.TestCase):
     def test_hill_formula(self):
-        self.assertEqual(hill_formula(["H", "C", "C", "C", "H", "H", "H", "H", "H"]), "C3H6")
+        self.assertEqual(
+            hill_formula(["H", "C", "C", "C", "H", "H", "H", "H", "H"]), "C3H6"
+        )
         self.assertEqual(hill_formula(["O", "H", "H"]), "H2O")
         self.assertEqual(hill_formula(["N", "O", "O", "C", "H", "H", "H"]), "CH3NO2")
         self.assertEqual(hill_formula(["Cl", "Na"]), "ClNa")
         self.assertEqual(hill_formula(["Zn"]), "Zn")
 
     def test_xyz_names(self):
-        self.assertEqual(xyz_names_from_input("basis=vdz\ngeometry=/a/b/allyl.xyz\nhf"), ["allyl"])
-        self.assertEqual(xyz_names_from_input("geom=a.xyz\nhf\ngeometry=b.xyz\ngeometry=a.xyz"), ["a", "b"])
+        self.assertEqual(
+            xyz_names_from_input("basis=vdz\ngeometry=/a/b/allyl.xyz\nhf"), ["allyl"]
+        )
+        self.assertEqual(
+            xyz_names_from_input("geom=a.xyz\nhf\ngeometry=b.xyz\ngeometry=a.xyz"),
+            ["a", "b"],
+        )
         # Inline geometries and other formats do not give a name
-        self.assertEqual(xyz_names_from_input("geometry={O;H,O,1.0}\ngeometry=foo.zmat"), [])
+        self.assertEqual(
+            xyz_names_from_input("geometry={O;H,O,1.0}\ngeometry=foo.zmat"), []
+        )
 
     def test_charge_suffix(self):
-        self.assertEqual([charge_suffix(c) for c in (None, 0, 1, -1, 2, -2, 12)], ["", "", "+", "-", "2+", "2-", "12+"])
+        self.assertEqual(
+            [charge_suffix(c) for c in (None, 0, 1, -1, 2, -2, 12)],
+            ["", "", "+", "-", "2+", "2-", "12+"],
+        )
 
     def test_formula_carries_the_charge(self):
         water = ("O", "H", "H")
         records = [_record(elements=water, charge=c) for c in (0, 1, -2, None)]
-        result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records)
+        result = ParseResult(
+            path="a.xml", inputs={0: "geometry=water.xyz"}, records=records
+        )
         name_molecules(result)
-        self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O+", "H2O2-", "H2O"])
+        self.assertEqual(
+            [r.molecular_formula for r in records], ["H2O", "H2O+", "H2O2-", "H2O"]
+        )
         # The charge does not matter for the assignment of the name
         self.assertEqual({r.molecule for r in records}, {"water"})
 
@@ -208,21 +276,35 @@ class TestMoleculeNaming(unittest.TestCase):
         self.assertEqual(result.records[0].molecular_formula, "CH")
 
     def test_no_name_for_inline_geometry(self):
-        result = ParseResult(path="a.1-2.xml", inputs={0: "geometry={O;H,O,1.0}"}, records=[_record(elements=("O", "H", "H"))])
+        result = ParseResult(
+            path="a.1-2.xml",
+            inputs={0: "geometry={O;H,O,1.0}"},
+            records=[_record(elements=("O", "H", "H"))],
+        )
         name_molecules(result)
         self.assertIsNone(result.records[0].molecule)
         self.assertEqual(result.records[0].molecular_formula, "H2O")
 
     def test_multiple_molecules_in_one_job(self):
-        records = [_record(elements=("O", "H", "H")), _record(elements=("O", "H", "H")), _record(elements=("C", "O", "O"))]
-        result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz\ngeometry=co2.xyz"}, records=records)
+        records = [
+            _record(elements=("O", "H", "H")),
+            _record(elements=("O", "H", "H")),
+            _record(elements=("C", "O", "O")),
+        ]
+        result = ParseResult(
+            path="a.xml",
+            inputs={0: "geometry=water.xyz\ngeometry=co2.xyz"},
+            records=records,
+        )
         name_molecules(result)
         self.assertEqual([r.molecule for r in records], ["water", "water", "co2"])
         self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O", "CO2"])
 
     def test_ambiguous_xyz_names_give_no_name(self):
         records = [_record(elements=("O", "H", "H"))]
-        result = ParseResult(path="a.xml", inputs={0: "geometry=a.xyz\ngeometry=b.xyz"}, records=records)
+        result = ParseResult(
+            path="a.xml", inputs={0: "geometry=a.xyz\ngeometry=b.xyz"}, records=records
+        )
         name_molecules(result)
         self.assertIsNone(records[0].molecule)
 
@@ -235,12 +317,21 @@ class TestMoleculeNaming(unittest.TestCase):
 
     def test_xyz_name_without_geometry(self):
         records = [_record()]
-        name_molecules(ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records))
+        name_molecules(
+            ParseResult(path="a.xml", inputs={0: "geometry=water.xyz"}, records=records)
+        )
         self.assertEqual(records[0].molecule, "water")
 
     def test_jobs_are_named_independently(self):
-        records = [_record(job_index=0, elements=("O", "H", "H")), _record(job_index=1, elements=("C", "O", "O"))]
-        result = ParseResult(path="a.xml", inputs={0: "geometry=water.xyz", 1: "geometry=co2.xyz"}, records=records)
+        records = [
+            _record(job_index=0, elements=("O", "H", "H")),
+            _record(job_index=1, elements=("C", "O", "O")),
+        ]
+        result = ParseResult(
+            path="a.xml",
+            inputs={0: "geometry=water.xyz", 1: "geometry=co2.xyz"},
+            records=records,
+        )
         name_molecules(result)
         self.assertEqual([r.molecule for r in records], ["water", "co2"])
 
@@ -259,16 +350,27 @@ class TestSelection(unittest.TestCase):
         self.assertEqual([r.value for r in selected], [-38.0, -38.5, 0.25, -1.5])
 
     def test_nested_steps(self):
-        self.assertEqual([r.value for r in self.select(nested_steps="none")], [-38.0, -38.5, 0.25])
-        self.assertEqual([r.value for r in self.select(nested_steps="all")], [-38.0, -38.5, 0.25, -1.0, -1.5])
+        self.assertEqual(
+            [r.value for r in self.select(nested_steps="none")], [-38.0, -38.5, 0.25]
+        )
+        self.assertEqual(
+            [r.value for r in self.select(nested_steps="all")],
+            [-38.0, -38.5, 0.25, -1.0, -1.5],
+        )
         with self.assertRaises(ValueError):
             ExtractionSpec(nested_steps="first")
 
     def test_property_selection(self):
-        self.assertEqual([r.property for r in self.select(properties=("exc. energy",))], ["Exc. energy"])
+        self.assertEqual(
+            [r.property for r in self.select(properties=("exc. energy",))],
+            ["Exc. energy"],
+        )
         # None selects everything that is principal
         self.assertEqual(len(self.select(properties=None)), 5)
-        self.assertEqual(len(self.select(properties=None, principal_only=False, nested_steps="all")), 7)
+        self.assertEqual(
+            len(self.select(properties=None, principal_only=False, nested_steps="all")),
+            7,
+        )
 
     def test_scf_suffix_is_only_stripped_if_not_in_input(self):
         self.assertEqual(self.select()[0].command, "DF-RHF")
@@ -279,11 +381,16 @@ class TestSelection(unittest.TestCase):
     def test_dispersion_correction(self):
         result = parse_molpro_xml(os.path.join(data_dir, "dft_dispersion.xml"))
         selected = select_records(result)
-        self.assertEqual([(r.property, r.method) for r in selected], [("Energy", "RKS+D4")])
+        self.assertEqual(
+            [(r.property, r.method) for r in selected], [("Energy", "RKS+D4")]
+        )
         selected = select_records(result, ExtractionSpec(merge_dispersion=False))
         self.assertEqual(selected[0].method, "RKS")
         # The correction is available as a property of its own
-        selected = select_records(result, ExtractionSpec(properties=("dispersion correction",), principal_only=False))
+        selected = select_records(
+            result,
+            ExtractionSpec(properties=("dispersion correction",), principal_only=False),
+        )
         self.assertEqual(selected[0].method, "PBE D4")
 
     def test_errored_steps_are_skipped(self):
@@ -302,26 +409,45 @@ class TestSelection(unittest.TestCase):
 
     def test_label_from_path(self):
         self.result.path = "/data/active_space/run.1-2.xml"
-        self.assertEqual({r.label for r in self.select(label_from_path=r"/([^/]+)/[^/]+$")}, {"active_space"})
+        self.assertEqual(
+            {r.label for r in self.select(label_from_path=r"/([^/]+)/[^/]+$")},
+            {"active_space"},
+        )
         # Without capture group the whole match is used
-        self.assertEqual({r.label for r in self.select(label_from_path="old_data|active_space")}, {"active_space"})
-        self.assertEqual({r.label for r in self.select(label_from_path="old_data")}, {None})
+        self.assertEqual(
+            {r.label for r in self.select(label_from_path="old_data|active_space")},
+            {"active_space"},
+        )
+        self.assertEqual(
+            {r.label for r in self.select(label_from_path="old_data")}, {None}
+        )
 
     def test_label_from_input(self):
-        self.assertEqual({r.label for r in self.select(label_from_input=r"^basis=(\S+)")}, {"cc-pVDZ"})
-        self.assertEqual({r.label for r in self.select(label_from_input=r"nothing")}, {None})
+        self.assertEqual(
+            {r.label for r in self.select(label_from_input=r"^basis=(\S+)")},
+            {"cc-pVDZ"},
+        )
+        self.assertEqual(
+            {r.label for r in self.select(label_from_input=r"nothing")}, {None}
+        )
         # A capture group that does not take part in the match gives no label
-        self.assertEqual({r.label for r in self.select(label_from_input=r"(nothing)?basis")}, {None})
+        self.assertEqual(
+            {r.label for r in self.select(label_from_input=r"(nothing)?basis")}, {None}
+        )
 
     def test_label_parts_are_combined(self):
         self.result.path = "/data/ref/run.1-2.xml"
-        selected = self.select(label="x", label_from_path="ref", label_from_input=r"basis=(\S+)")
+        selected = self.select(
+            label="x", label_from_path="ref", label_from_input=r"basis=(\S+)"
+        )
         self.assertEqual({r.label for r in selected}, {"x | ref | cc-pVDZ"})
 
     def test_label_is_per_job(self):
         self.result.records[0].job_index = 1
         self.result.inputs[1] = "basis=vtz"
-        labels = {(r.job_index, r.label) for r in self.select(label_from_input=r"basis=(\S+)")}
+        labels = {
+            (r.job_index, r.label) for r in self.select(label_from_input=r"basis=(\S+)")
+        }
         self.assertEqual(labels, {(0, "cc-pVDZ"), (1, "vtz")})
 
     def test_invalid_regular_expression(self):
@@ -368,7 +494,9 @@ class TestInputFileFallback(unittest.TestCase):
         exact = self.touch("calc_dz.1-2.inp")
         self.assertEqual(find_input_file(xml), exact)
         os.remove(exact)
-        self.assertEqual(find_input_file(xml), os.path.join(self.tmp.name, "calc_dz.inp"))
+        self.assertEqual(
+            find_input_file(xml), os.path.join(self.tmp.name, "calc_dz.inp")
+        )
 
     def test_no_false_matches(self):
         xml = self.touch("calc_dz_gecco.1-2.xml")
@@ -393,7 +521,10 @@ class TestInputFileFallback(unittest.TestCase):
             "1\n  ***  PROGRAM SYSTEM MOLPRO  ***\n",
         )
         result = parse_molpro_xml(xml)
-        self.assertEqual(result.inputs[0], "basis=vdz\ngeometry=water.xyz\ninclude /a/water.xyz\n\n{hf}")
+        self.assertEqual(
+            result.inputs[0],
+            "basis=vdz\ngeometry=water.xyz\ninclude /a/water.xyz\n\n{hf}",
+        )
         self.assertEqual(result.problems, [])
 
     def test_output_without_echo_falls_back_to_input_file(self):

@@ -19,7 +19,11 @@ def placeholders(text: str) -> Set[str]:
 
 def invalid_placeholders(text: str) -> List[str]:
     """The texts in {{ }} that are not a placeholder (as they are written, without duplicates)"""
-    found = [m.group(0) for m in ANY_BRACES.finditer(text) if PLACEHOLDER.fullmatch(m.group(0)) is None]
+    found = [
+        m.group(0)
+        for m in ANY_BRACES.finditer(text)
+        if PLACEHOLDER.fullmatch(m.group(0)) is None
+    ]
     return list(dict.fromkeys(found))
 
 

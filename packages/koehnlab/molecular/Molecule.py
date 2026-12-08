@@ -39,7 +39,7 @@ class Molecule:
         massV = []
         for currentAtom in self.atoms:
             mass = currentAtom.element.mass()
-            massV.append([mass,mass,mass])
+            massV.append([mass, mass, mass])
         return np.array(massV)
 
     def addAtom(self, atom: Atom) -> None:

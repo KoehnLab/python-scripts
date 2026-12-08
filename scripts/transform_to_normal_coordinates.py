@@ -48,7 +48,9 @@ def get_normal_coordinates(npzFile) -> NDArray:
     return npzFile["normal_coordinates"]
 
 
-def compute_prefactor_matrix(nAtoms: int, masses: NDArray, frequencies: NDArray, zero_out_dofs: bool = True) -> NDArray:
+def compute_prefactor_matrix(
+    nAtoms: int, masses: NDArray, frequencies: NDArray, zero_out_dofs: bool = True
+) -> NDArray:
     # Incorporate additional pre-factors into Lmat at this point to only do it once
     # The underlying formula can be found in e.g. https://doi.org/10.1126/sciadv.aax7163 (eq. 12)
     prefactor_matrix = np.ones(shape=(3 * nAtoms, 3 * nAtoms))
@@ -60,15 +62,14 @@ def compute_prefactor_matrix(nAtoms: int, masses: NDArray, frequencies: NDArray,
         prefactor_matrix[3 * atom_idx + 1, :] *= inv_mass
         prefactor_matrix[3 * atom_idx + 2, :] *= inv_mass
 
-
     # In order for the units to work out, we have to apply a factor. This factor assumes
     # that the frequencies have been given in inverse centimeters and the displacements
     # were in Angstroms.
-    conv_factor = 1 / 0.17222125665281293 #  Å / cm^{-1/2}
+    conv_factor = 1 / 0.17222125665281293  #  Å / cm^{-1/2}
 
     # Second: Perform mode-wise frequency weighting
     for mode_idx in range(3 * nAtoms):
-        if frequencies[mode_idx] < 1E-3:
+        if frequencies[mode_idx] < 1e-3:
             if zero_out_dofs:
                 # Zero out translational and rotational DOFs
                 prefactor_matrix[:, mode_idx] *= 0
@@ -103,8 +104,19 @@ def main():
         action=argparse.BooleanOptionalAction,
         help="Whether to apply drift-corrections",
     )
-    parser.add_argument("--output-file", default="transformed_derivatives.npz", metavar="PATH", help="Path to where the result shall be written")
-    parser.add_argument("--zero-out-dofs", type=bool, default=True, action=argparse.BooleanOptionalAction, help="Whether to zero-out the derivatives for translational and rotational DOFs")
+    parser.add_argument(
+        "--output-file",
+        default="transformed_derivatives.npz",
+        metavar="PATH",
+        help="Path to where the result shall be written",
+    )
+    parser.add_argument(
+        "--zero-out-dofs",
+        type=bool,
+        default=True,
+        action=argparse.BooleanOptionalAction,
+        help="Whether to zero-out the derivatives for translational and rotational DOFs",
+    )
 
     args = parser.parse_args()
 
@@ -119,10 +131,13 @@ def main():
     assert Lmat.shape == (3 * nAtoms, 3 * nAtoms)
     assert len(frequencies) == 3 * nAtoms
 
-
     # This is an element-wise multiplication (Hadamard product)!
-    Lmat *= compute_prefactor_matrix(nAtoms=nAtoms, masses=masses, frequencies=frequencies, zero_out_dofs=args.zero_out_dofs)
-
+    Lmat *= compute_prefactor_matrix(
+        nAtoms=nAtoms,
+        masses=masses,
+        frequencies=frequencies,
+        zero_out_dofs=args.zero_out_dofs,
+    )
 
     # Now turn to actually transforming derivatives
     transformed_derivatives = {}
@@ -152,14 +167,15 @@ def main():
         transformed = np.zeros(shape=np.shape(current_derivative))
         for mode_idx in range(3 * nAtoms):
             for atom_coord in range(3 * nAtoms):
-                transformed[mode_idx] += current_derivative[atom_coord] * Lmat[atom_coord,mode_idx]
+                transformed[mode_idx] += (
+                    current_derivative[atom_coord] * Lmat[atom_coord, mode_idx]
+                )
 
         transformed_derivatives[current_derivative_name] = transformed
         print()
 
     np.savez_compressed(args.output_file, **transformed_derivatives)
     print("Saved transformed derivatives to '{}'".format(args.output_file))
-
 
 
 if __name__ == "__main__":

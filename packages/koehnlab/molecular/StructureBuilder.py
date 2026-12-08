@@ -1,4 +1,15 @@
-from typing import AbstractSet, Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, cast
+from typing import (
+    AbstractSet,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    cast,
+)
 
 from collections import deque
 from dataclasses import dataclass, field
@@ -63,7 +74,10 @@ def _ringBonds(spec: StructureSpec, neighbors: List[List[int]]) -> Set[Tuple[int
         while stack and j not in reached:
             current = stack.pop()
             for neighbor in neighbors[current]:
-                if canonicalBond(current, neighbor) != (i, j) and neighbor not in reached:
+                if (
+                    canonicalBond(current, neighbor) != (i, j)
+                    and neighbor not in reached
+                ):
                     reached.add(neighbor)
                     stack.append(neighbor)
         if j in reached:
@@ -153,7 +167,9 @@ def defaultGuess(spec: StructureSpec, geometry: Optional[str] = None) -> np.ndar
     for element in spec.elements:
         z = element.atomicNumber()
         if z >= len(covalent_radii):
-            raise ValueError("No covalent radius known for element %s" % element.symbol())
+            raise ValueError(
+                "No covalent radius known for element %s" % element.symbol()
+            )
         radii.append(float(covalent_radii[z]))
 
     ringBonds = _ringBonds(spec, neighbors)
@@ -233,7 +249,8 @@ def defaultGuess(spec: StructureSpec, geometry: Optional[str] = None) -> np.ndar
             reference = candidates[0] if candidates else None
 
         angle = angleValues.get(
-            canonicalAngle(atom, center, axisAtom), _defaultAngle(len(neighbors[center]))
+            canonicalAngle(atom, center, axisAtom),
+            _defaultAngle(len(neighbors[center])),
         )
         if linear:
             angle = math.pi
@@ -264,10 +281,14 @@ def defaultGuess(spec: StructureSpec, geometry: Optional[str] = None) -> np.ndar
                 else:
                     torsion = step * (1 + len(children) - (1 if hasRingChild else 0))
             elif planar:
-                torsion = (math.pi if reference is not None else 0.0) + (len(others) - 1) * math.pi
+                torsion = (math.pi if reference is not None else 0.0) + (
+                    len(others) - 1
+                ) * math.pi
             else:
                 # Distribute the substituents of the center evenly around the axis
-                torsion = (math.pi if reference is not None else 0.0) + (len(others) - 1) * step
+                torsion = (math.pi if reference is not None else 0.0) + (
+                    len(others) - 1
+                ) * step
 
             if planar:
                 torsion = round(torsion / math.pi) * math.pi
@@ -310,19 +331,25 @@ _MINIMUM_DISTANCE_WEIGHT = 100.0
 _MINIMUM_DISTANCE_COVALENT_FACTOR = 0.75
 
 
-def _minimumDistances(spec: StructureSpec, exempt: AbstractSet[Tuple[int, int]] = frozenset()) -> np.ndarray:
+def _minimumDistances(
+    spec: StructureSpec, exempt: AbstractSet[Tuple[int, int]] = frozenset()
+) -> np.ndarray:
     """Matrix of the minimum distances for all pairs of atoms: The absolute minimum distance and the fraction of the sum of
-    the covalent radii, the latter not for the exempt pairs (given as sorted index tuples)"""
+    the covalent radii, the latter not for the exempt pairs (given as sorted index tuples)
+    """
     covalent = np.array([covalent_radii[e.atomicNumber()] for e in spec.elements])
     limits = np.maximum(
-        _MINIMUM_DISTANCE, _MINIMUM_DISTANCE_COVALENT_FACTOR * (covalent[:, None] + covalent[None, :])
+        _MINIMUM_DISTANCE,
+        _MINIMUM_DISTANCE_COVALENT_FACTOR * (covalent[:, None] + covalent[None, :]),
     )
     for i, j in exempt:
         limits[i, j] = limits[j, i] = _MINIMUM_DISTANCE
     return limits
 
 
-def _explicitPairs(spec: StructureSpec, group: "Sequence[Operation]" = ()) -> Set[Tuple[int, int]]:
+def _explicitPairs(
+    spec: StructureSpec, group: "Sequence[Operation]" = ()
+) -> Set[Tuple[int, int]]:
     """The pairs of atoms with an explicitly specified distance, including all pairs that are equivalent by symmetry"""
     pairs = set()
     for constraint in spec.constraints:
@@ -334,6 +361,7 @@ def _explicitPairs(spec: StructureSpec, group: "Sequence[Operation]" = ()) -> Se
             a, b = int(permutation[i]), int(permutation[j])
             pairs.add((min(a, b), max(a, b)))
     return pairs
+
 
 # Maximum deviations of bond lengths (Angstrom) and angles (radians) for a structure to count as converged
 _LENGTH_TOLERANCE = 1e-4
@@ -352,7 +380,9 @@ class ParameterReport:
     isLength: bool
 
     def isSatisfied(self) -> bool:
-        tolerance = _LENGTH_TOLERANCE if self.isLength else math.degrees(_ANGLE_TOLERANCE)
+        tolerance = (
+            _LENGTH_TOLERANCE if self.isLength else math.degrees(_ANGLE_TOLERANCE)
+        )
         return abs(self.deviation) <= tolerance
 
 
@@ -377,7 +407,9 @@ class BuildResult:
 
     def format(self) -> str:
         """Human-readable table of all specified parameters and how well they are fulfilled"""
-        lines = ["%-28s %12s %12s %12s" % ("parameter", "target", "achieved", "deviation")]
+        lines = [
+            "%-28s %12s %12s %12s" % ("parameter", "target", "achieved", "deviation")
+        ]
         for parameter in self.parameters:
             lines.append(
                 "%-28s %12.6f %12.6f %12.2e%s"
@@ -414,13 +446,17 @@ def resolveSpec(
     labels = list(guessLabels) if guessLabels is not None else generateLabels(elements)
 
     if len(labels) != guess.nAtoms() or len(set(labels)) != len(labels):
-        raise StructureSpecError("The labels of the starting geometry must be unique and one per atom")
+        raise StructureSpecError(
+            "The labels of the starting geometry must be unique and one per atom"
+        )
 
     index = {label: i for i, label in enumerate(labels)}
     mapping: List[int] = []
     for label, element in zip(spec.labels, spec.elements):
         if label not in index:
-            raise StructureSpecError("Atom '%s' is not part of the starting geometry" % label)
+            raise StructureSpecError(
+                "Atom '%s' is not part of the starting geometry" % label
+            )
         if elements[index[label]] != element:
             raise StructureSpecError(
                 "Atom '%s' is %s in the specification but %s in the starting geometry"
@@ -434,14 +470,21 @@ def resolveSpec(
     bonded = distances < _BOND_DETECTION_FACTOR * (radii[:, None] + radii[None, :])
 
     bonds = {
-        (i, j) for i in range(len(labels)) for j in range(i + 1, len(labels)) if bonded[i, j]
+        (i, j)
+        for i in range(len(labels))
+        for j in range(i + 1, len(labels))
+        if bonded[i, j]
     }
     bonds.update(canonicalBond(mapping[i], mapping[j]) for i, j in spec.bonds)
 
     constraints: List[Constraint] = []
     for constraint in spec.constraints:
         indices = tuple(mapping[i] for i in constraint.indices)
-        constraints.append(Constraint(canonicalCoordinate(indices), constraint.value, constraint.weight))
+        constraints.append(
+            Constraint(
+                canonicalCoordinate(indices), constraint.value, constraint.weight
+            )
+        )
 
     symmetry = [
         SymmetryOperation(
@@ -455,7 +498,9 @@ def resolveSpec(
         for operation in spec.symmetry
     ]
 
-    return StructureSpec(labels, elements, sorted(bonds), constraints, spec.geometry, symmetry)
+    return StructureSpec(
+        labels, elements, sorted(bonds), constraints, spec.geometry, symmetry
+    )
 
 
 # Step for the numerical derivatives of the residuals
@@ -464,9 +509,12 @@ _DERIVATIVE_STEP = 1e-6
 
 class _Block:
     """A set of residuals that each only depend on the positions of a few atoms (e.g. all bond lengths). evaluate maps the
-    positions of these atoms, an array of shape (number of residuals, number of atoms per residual, 3), to the residuals"""
+    positions of these atoms, an array of shape (number of residuals, number of atoms per residual, 3), to the residuals
+    """
 
-    def __init__(self, indices: np.ndarray, evaluate: Callable[[np.ndarray], np.ndarray]):
+    def __init__(
+        self, indices: np.ndarray, evaluate: Callable[[np.ndarray], np.ndarray]
+    ):
         self.indices = indices
         self.evaluate = evaluate
 
@@ -476,7 +524,9 @@ class _Block:
     def residuals(self, coordinates: np.ndarray) -> np.ndarray:
         return self.evaluate(coordinates[self.indices])
 
-    def addJacobian(self, coordinates: np.ndarray, jacobian: np.ndarray, firstRow: int) -> None:
+    def addJacobian(
+        self, coordinates: np.ndarray, jacobian: np.ndarray, firstRow: int
+    ) -> None:
         """Adds the derivatives of the residuals with respect to all coordinates to the given rows of the jacobian
         (dense matrix with three columns per atom), using central differences."""
         positions = coordinates[self.indices]
@@ -489,7 +539,9 @@ class _Block:
                 backward = positions.copy()
                 forward[:, slot, axis] += step
                 backward[:, slot, axis] -= step
-                derivative = (self.evaluate(forward) - self.evaluate(backward)) / (2 * step)
+                derivative = (self.evaluate(forward) - self.evaluate(backward)) / (
+                    2 * step
+                )
                 jacobian[rows, 3 * self.indices[:, slot] + axis] += derivative
 
 
@@ -570,12 +622,16 @@ class _Problem:
         )
 
         # Restraints for everything that is not specified
-        def unspecified(candidates: Sequence[Tuple[int, ...]], fixed: np.ndarray) -> np.ndarray:
+        def unspecified(
+            candidates: Sequence[Tuple[int, ...]], fixed: np.ndarray
+        ) -> np.ndarray:
             fixedSet = {tuple(row) for row in fixed.tolist()}
             return np.array([c for c in candidates if c not in fixedSet], dtype=int)
 
         restraintBonds = unspecified(spec.bonds, bonds).reshape(-1, 2)
-        restraintAngles = unspecified(findAngles(spec.bonds, self.nAtoms), angles).reshape(-1, 3)
+        restraintAngles = unspecified(
+            findAngles(spec.bonds, self.nAtoms), angles
+        ).reshape(-1, 3)
 
         # The torsion about a bond is a single degree of freedom, but there are many (redundant) dihedrals around it. So the
         # restraints of all dihedrals about the same bond share the weight of a single one (otherwise, twisting a bond would
@@ -590,7 +646,9 @@ class _Problem:
         counts: Dict[frozenset, int] = {}
         for d in torsions:
             counts[frozenset(d[1:3])] = counts.get(frozenset(d[1:3]), 0) + 1
-        torsionWeights = np.array([1 / math.sqrt(counts[frozenset(d[1:3])]) for d in torsions])
+        torsionWeights = np.array(
+            [1 / math.sqrt(counts[frozenset(d[1:3])]) for d in torsions]
+        )
 
         bondRef = bondLengths(reference, restraintBonds)
         angleRef = bondAngles(reference, restraintAngles)
@@ -654,7 +712,9 @@ class _Problem:
                 self.symmetry.append(
                     _Block(
                         indices,
-                        lambda P, matrix=matrix, axis=axis: (P[:, 1, axis] - (P[:, 0] @ matrix.T)[:, axis])
+                        lambda P, matrix=matrix, axis=axis: (
+                            P[:, 1, axis] - (P[:, 0] @ matrix.T)[:, axis]
+                        )
                         / _LENGTH_SCALE,
                     )
                 )
@@ -663,13 +723,20 @@ class _Problem:
         blocks = self.constraints + (self.soft if restraints else [])
         return blocks + (self.symmetry if symmetry else [])
 
-    def residuals(self, x: np.ndarray, restraints: bool = True, symmetry: bool = False) -> np.ndarray:
+    def residuals(
+        self, x: np.ndarray, restraints: bool = True, symmetry: bool = False
+    ) -> np.ndarray:
         coordinates = x.reshape(-1, 3)
         return np.concatenate(
-            [block.residuals(coordinates) for block in self._blocks(restraints, symmetry)]
+            [
+                block.residuals(coordinates)
+                for block in self._blocks(restraints, symmetry)
+            ]
         )
 
-    def jacobian(self, x: np.ndarray, restraints: bool = True, symmetry: bool = False) -> np.ndarray:
+    def jacobian(
+        self, x: np.ndarray, restraints: bool = True, symmetry: bool = False
+    ) -> np.ndarray:
         coordinates = x.reshape(-1, 3)
         blocks = self._blocks(restraints, symmetry)
         jacobian = np.zeros((sum(block.size() for block in blocks), x.size))
@@ -683,7 +750,9 @@ class _Problem:
         return jacobian
 
 
-def _closestAtoms(coordinates: np.ndarray, limits: np.ndarray) -> Tuple[int, int, float, float]:
+def _closestAtoms(
+    coordinates: np.ndarray, limits: np.ndarray
+) -> Tuple[int, int, float, float]:
     """The two atoms that are closest to violating their minimum distance (the smallest distance minus limit), their
     distance and the limit"""
     if len(coordinates) < 2:
@@ -704,7 +773,9 @@ def _report(spec: StructureSpec, coordinates: np.ndarray) -> List[ParameterRepor
         if len(indices) == 2:
             achieved = float(bondLengths(coordinates, np.array([indices]))[0])
             deviation = achieved - constraint.value
-            reports.append(ParameterReport(labels, constraint.value, achieved, deviation, True))
+            reports.append(
+                ParameterReport(labels, constraint.value, achieved, deviation, True)
+            )
             continue
 
         if len(indices) == 3:
@@ -744,7 +815,9 @@ def _checkGeometry(spec: StructureSpec, geometry: str) -> None:
         kind = constraint.kind()
 
         if geometry == "planar" and kind == "dihedral":
-            deviation = abs(constraint.value - round(constraint.value / math.pi) * math.pi)
+            deviation = abs(
+                constraint.value - round(constraint.value / math.pi) * math.pi
+            )
             if deviation > _FLAT_ANGLE_TOLERANCE:
                 raise StructureSpecError(
                     "Dihedral angle %s = %.4f degrees is not possible in a planar molecule (must be 0 or 180)"
@@ -756,7 +829,10 @@ def _checkGeometry(spec: StructureSpec, geometry: str) -> None:
                 raise StructureSpecError(
                     "Dihedral angle %s is not defined in a linear molecule" % labels
                 )
-            if kind == "angle" and abs(constraint.value - math.pi) > _FLAT_ANGLE_TOLERANCE:
+            if (
+                kind == "angle"
+                and abs(constraint.value - math.pi) > _FLAT_ANGLE_TOLERANCE
+            ):
                 raise StructureSpecError(
                     "Angle %s = %.4f degrees is not possible in a linear molecule (must be 180)"
                     % (labels, math.degrees(constraint.value))
@@ -832,7 +908,9 @@ def _generators(spec: StructureSpec, geometry: str) -> List[Operation]:
 
     mirrors = {"planar": [2], "linear": [0, 1]}.get(geometry, [])
     for axis in mirrors:
-        generators.append((identity, np.diag([1.0 if k != axis else -1.0 for k in range(3)])))
+        generators.append(
+            (identity, np.diag([1.0 if k != axis else -1.0 for k in range(3)]))
+        )
 
     return generators
 
@@ -842,7 +920,9 @@ def _closure(generators: Sequence[Operation], nAtoms: int) -> List[Operation]:
 
     def key(operation: Operation) -> Tuple[Tuple[int, ...], Tuple[float, ...]]:
         permutation, matrix = operation
-        return tuple(permutation.tolist()), tuple((np.round(matrix, 6) + 0.0).ravel().tolist())
+        return tuple(permutation.tolist()), tuple(
+            (np.round(matrix, 6) + 0.0).ravel().tolist()
+        )
 
     identity: Operation = (np.arange(nAtoms), np.eye(3))
     group = {key(identity): identity}
@@ -864,7 +944,9 @@ def _closure(generators: Sequence[Operation], nAtoms: int) -> List[Operation]:
     return list(group.values())
 
 
-def _checkSymmetry(spec: StructureSpec, generators: Sequence[Operation], group: Sequence[Operation]) -> None:
+def _checkSymmetry(
+    spec: StructureSpec, generators: Sequence[Operation], group: Sequence[Operation]
+) -> None:
     """Checks that the symmetry operations are consistent with the atoms, the bonds and the specified parameters"""
     bonds = set(spec.bonds)
     identity = np.arange(spec.nAtoms())
@@ -900,7 +982,11 @@ def _checkSymmetry(spec: StructureSpec, generators: Sequence[Operation], group: 
                 "The symmetry operations are inconsistent with each other: combinations of them that act in the same way on the "
                 "positions move %s to %s in one case and to %s in another case. The atoms of the operations have to be chosen "
                 "such that they describe one structure (or leave out atoms and add '...' to let the builder infer them)"
-                % (spec.labels[atom], spec.labels[other[atom]], spec.labels[permutation[atom]])
+                % (
+                    spec.labels[atom],
+                    spec.labels[other[atom]],
+                    spec.labels[permutation[atom]],
+                )
             )
 
     values = {c.indices: c.value for c in spec.constraints}
@@ -965,7 +1051,8 @@ def _solve(
     coordinates restricted to the linear space spanned by the columns of basis. If restraints is set, the weak terms of the
     problem are included, which keep everything unspecified close to the start. The solution is then computed once more
     without them to remove the compromises they cause. Without restraints, only the specified parameters are fulfilled.
-    With symmetry, deviations from the symmetry operations of the problem are penalized (in addition)."""
+    With symmetry, deviations from the symmetry operations of the problem are penalized (in addition).
+    """
 
     def solve(q0: np.ndarray, restraints: bool) -> np.ndarray:
         def residuals(q: np.ndarray) -> np.ndarray:
@@ -1044,9 +1131,13 @@ def buildStructure(
 
     # Operations with missing atoms are completed with the help of the bonds (and the starting geometry). If that is not
     # unique, the possibilities are tried one after the other and the first one that fulfills the parameters is used
-    alternatives = symmetryAlternatives(spec, guess.coordinates() if guess is not None else None, geometry)
+    alternatives = symmetryAlternatives(
+        spec, guess.coordinates() if guess is not None else None, geometry
+    )
     if len(alternatives) == 1:
-        return _buildCompleted(alternatives[0], guess, orient, maxAttempts, seed, geometry)
+        return _buildCompleted(
+            alternatives[0], guess, orient, maxAttempts, seed, geometry
+        )
 
     # A quick attempt for each possibility is enough to find those that fulfill the parameters. Only if there is none, the
     # optimization is repeated with all attempts
@@ -1056,7 +1147,11 @@ def buildStructure(
         results = []
         for alternative in alternatives:
             try:
-                results.append(_buildCompleted(alternative, guess, orient, attempts, seed, geometry))
+                results.append(
+                    _buildCompleted(
+                        alternative, guess, orient, attempts, seed, geometry
+                    )
+                )
             except StructureSpecError as error:
                 firstError = firstError or error
         if any(result.converged for result in results):
@@ -1072,9 +1167,13 @@ def buildStructure(
 
     # Possibilities that give the same structure are not ambiguous
     distances = [_distanceMatrix(result) for result in converged]
-    if any(np.max(np.abs(d - distances[0])) > _AMBIGUITY_TOLERANCE for d in distances[1:]):
+    if any(
+        np.max(np.abs(d - distances[0])) > _AMBIGUITY_TOLERANCE for d in distances[1:]
+    ):
         raise StructureSpecError(
-            describeAmbiguity(spec, alternatives, guess.coordinates() if guess is not None else None)
+            describeAmbiguity(
+                spec, alternatives, guess.coordinates() if guess is not None else None
+            )
             + " (several of them fulfill all parameters)"
         )
 
@@ -1114,7 +1213,9 @@ def _buildCompleted(
     if guess is not None:
         if generators:
             projected = (basis @ (basis.T @ guess.coordinates().ravel())).reshape(-1, 3)
-            displacement = np.sqrt(np.mean(np.sum((projected - guess.coordinates()) ** 2, axis=1)))
+            displacement = np.sqrt(
+                np.mean(np.sum((projected - guess.coordinates()) ** 2, axis=1))
+            )
             if displacement > _SYMMETRY_WARNING:
                 warnings.warn(
                     "The starting geometry deviates from the symmetry (and planarity/linearity) by %.2f Angstrom (rms), it is "
@@ -1131,13 +1232,22 @@ def _buildCompleted(
         if generators:
             # The default guess is not symmetric. Make it so by minimizing the deviation from the symmetry together with the
             # specified parameters before restricting the structure to the symmetric space
-            relaxed = _solve(_Problem(spec, start, generators, exempt), everything, start, False, True)
+            relaxed = _solve(
+                _Problem(spec, start, generators, exempt),
+                everything,
+                start,
+                False,
+                True,
+            )
             start = (basis @ (basis.T @ relaxed.ravel())).reshape(-1, 3)
         elif geometry == "planar":
             # Rings can only be closed by choosing cis/trans torsions appropriately, which can't be done continuously in a
             # planar molecule. So first fulfill the parameters without restricting the guess to a plane (which twists rings
             # into shape) and use the result, projected onto its best-fit plane, as starting point
-            start = _flatten(_solve(_Problem(spec, start, exempt=exempt), everything, start, False), geometry)
+            start = _flatten(
+                _solve(_Problem(spec, start, exempt=exempt), everything, start, False),
+                geometry,
+            )
 
     problem = _Problem(spec, start, exempt=exempt)
 
@@ -1156,7 +1266,9 @@ def _buildCompleted(
 
         full = _solve(problem, basis, x0, True)
         cost = float(np.sum(problem.residuals(full, restraints=False) ** 2))
-        converged = all(r.isSatisfied() for r in _report(spec, full.reshape(-1, 3))) and (
+        converged = all(
+            r.isSatisfied() for r in _report(spec, full.reshape(-1, 3))
+        ) and (
             (lambda c: c[2] >= c[3] - _LENGTH_TOLERANCE)(
                 _closestAtoms(full.reshape(-1, 3), problem.minimumDistances)
             )
@@ -1171,12 +1283,17 @@ def _buildCompleted(
     assert best is not None
 
     molecule = Molecule(
-        [Atom(element, coordinate) for element, coordinate in zip(spec.elements, best.reshape(-1, 3))]
+        [
+            Atom(element, coordinate)
+            for element, coordinate in zip(spec.elements, best.reshape(-1, 3))
+        ]
     )
     if orient:
         molecule.bringToStandardOrientation()
 
-    first, second, closest, required = _closestAtoms(molecule.coordinates(), problem.minimumDistances)
+    first, second, closest, required = _closestAtoms(
+        molecule.coordinates(), problem.minimumDistances
+    )
 
     return BuildResult(
         molecule=molecule,

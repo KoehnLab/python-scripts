@@ -46,9 +46,7 @@ class TestLabeledXYZ(unittest.TestCase):
         assert_almost_equal(mol.coordinates()[2], [0, 1, 0.5])
 
     def test_unlabeled_gets_counters(self):
-        path = _writeFile(
-            self.dir, "4\n\nC 0 0 0\nH 1 0 0\nC 0 1 0\nH 0 0 1\n"
-        )
+        path = _writeFile(self.dir, "4\n\nC 0 0 0\nH 1 0 0\nC 0 1 0\nH 0 0 1\n")
 
         mol, labels = readLabeledMolecule(path)
 

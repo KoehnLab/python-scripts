@@ -3,8 +3,23 @@
 import unittest
 import os
 
-from koehnlab.io import get_property_matrix, get_soc_matrix, get_state_meta, Basis, transform_to_product_basis, MatrixType, similarity_transform
-from koehnlab.spin_hamiltonians import spinMat, spin_mat, Coordinate3D, compute_magnetic_moment_matrix, compute_A_matrix, compute_g_tensor
+from koehnlab.io import (
+    get_property_matrix,
+    get_soc_matrix,
+    get_state_meta,
+    Basis,
+    transform_to_product_basis,
+    MatrixType,
+    similarity_transform,
+)
+from koehnlab.spin_hamiltonians import (
+    spinMat,
+    spin_mat,
+    Coordinate3D,
+    compute_magnetic_moment_matrix,
+    compute_A_matrix,
+    compute_g_tensor,
+)
 from koehnlab.print_utilities import printMat
 
 import numpy as np
@@ -86,9 +101,24 @@ class TestMolproHDF5(unittest.TestCase):
         Ly = get_property_matrix(hdf5_file, prop="LY(RH)", basis=Basis.SpinOrbit)
         Lz = get_property_matrix(hdf5_file, prop="LZ(RH)", basis=Basis.SpinOrbit)
 
-        Sx = transform_to_product_basis(spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.X), spin_qns=meta.spin_qns, state_nums=meta.counts, matrix_type=MatrixType.Spin)
-        Sy = transform_to_product_basis(spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.Y), spin_qns=meta.spin_qns, state_nums=meta.counts, matrix_type=MatrixType.Spin)
-        Sz = transform_to_product_basis(spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.Z), spin_qns=meta.spin_qns, state_nums=meta.counts, matrix_type=MatrixType.Spin)
+        Sx = transform_to_product_basis(
+            spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.X),
+            spin_qns=meta.spin_qns,
+            state_nums=meta.counts,
+            matrix_type=MatrixType.Spin,
+        )
+        Sy = transform_to_product_basis(
+            spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.Y),
+            spin_qns=meta.spin_qns,
+            state_nums=meta.counts,
+            matrix_type=MatrixType.Spin,
+        )
+        Sz = transform_to_product_basis(
+            spin_mat(spin_qns=meta.spin_qns, component=Coordinate3D.Z),
+            spin_qns=meta.spin_qns,
+            state_nums=meta.counts,
+            matrix_type=MatrixType.Spin,
+        )
 
         soc_mat = get_soc_matrix(hdf5_file)
         _, eigvecs = np.linalg.eigh(soc_mat)
@@ -107,7 +137,9 @@ class TestMolproHDF5(unittest.TestCase):
 
         g_values.sort()
 
-        np.testing.assert_almost_equal(g_values, [2.001931066, 2.021692806, 2.022017269]) 
+        np.testing.assert_almost_equal(
+            g_values, [2.001931066, 2.021692806, 2.022017269]
+        )
 
 
 if __name__ == "__main__":

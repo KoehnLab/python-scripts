@@ -3,7 +3,15 @@
 import unittest
 import os
 
-from koehnlab.molecular import Atom, Element, Molecule, readMolecule, writeMolecule, Eckart_alignment, check_Eckart
+from koehnlab.molecular import (
+    Atom,
+    Element,
+    Molecule,
+    readMolecule,
+    writeMolecule,
+    Eckart_alignment,
+    check_Eckart,
+)
 
 import numpy as np
 from numpy.testing import assert_almost_equal
@@ -27,7 +35,7 @@ class TestMolecules(unittest.TestCase):
 
         mol_B = readMolecule(os.path.join(data_dir, "biphenyl_aligned.xyz"))
 
-        assert_almost_equal(mol_A.coordinates(),mol_B.coordinates())
+        assert_almost_equal(mol_A.coordinates(), mol_B.coordinates())
 
     def test_align_geometric(self):
 
@@ -86,10 +94,16 @@ class TestMolecules(unittest.TestCase):
         angles = np.arange(6) * np.pi / 3
         ring = [[1.4 * np.cos(t), 1.4 * np.sin(t), 0] for t in angles]
         ringH = [[2.5 * np.cos(t), 2.5 * np.sin(t), 0] for t in angles]
-        triangle = [[0.94 * np.cos(t), 0.94 * np.sin(t), -0.3] for t in (0, 2 * np.pi / 3, 4 * np.pi / 3)]
+        triangle = [
+            [0.94 * np.cos(t), 0.94 * np.sin(t), -0.3]
+            for t in (0, 2 * np.pi / 3, 4 * np.pi / 3)
+        ]
 
         systems = {
-            "asymmetric": (["O", "H", "H"], [[0, 0, 0.1], [0.75, 0, -0.5], [-0.75, 0, -0.5]]),
+            "asymmetric": (
+                ["O", "H", "H"],
+                [[0, 0, 0.1], [0.75, 0, -0.5], [-0.75, 0, -0.5]],
+            ),
             "planar symmetric": (["C"] * 6 + ["H"] * 6, ring + ringH),
             "pyramidal symmetric": (["N", "H", "H", "H"], [[0, 0, 0.1]] + triangle),
             "spherical": (
@@ -133,25 +147,29 @@ class TestMolecules(unittest.TestCase):
         assert_almost_equal(coords[0], [1.4, 0, 0])
 
         # Linear molecules: along z, first off-center atom at positive z
-        linear = _makeMolecule(["O", "C", "O"], [[0, 1.16, 0], [0, 0, 0], [0, -1.16, 0]])
+        linear = _makeMolecule(
+            ["O", "C", "O"], [[0, 1.16, 0], [0, 0, 0], [0, -1.16, 0]]
+        )
         linear.bringToStandardOrientation()
-        assert_almost_equal(linear.coordinates(), [[0, 0, 1.16], [0, 0, 0], [0, 0, -1.16]])
+        assert_almost_equal(
+            linear.coordinates(), [[0, 0, 1.16], [0, 0, 0], [0, 0, -1.16]]
+        )
 
     def test_eckart(self):
 
         mol_A = readMolecule(os.path.join(data_dir, "biphenyl_aligned.xyz"))
         mol_B = readMolecule(os.path.join(data_dir, "biphenyl_planar.xyz"))
 
-        Eckart_alignment(mol_A,mol_B)
+        Eckart_alignment(mol_A, mol_B)
 
         mol_C = readMolecule(os.path.join(data_dir, "biphenyl_planar_ec.xyz"))
 
-        assert_almost_equal(mol_B.coordinates(),mol_C.coordinates())
+        assert_almost_equal(mol_B.coordinates(), mol_C.coordinates())
 
-        eckT,eckR = check_Eckart(mol_A,mol_B)
+        eckT, eckR = check_Eckart(mol_A, mol_B)
 
-        assert_almost_equal(eckT,np.zeros((3)))
-        assert_almost_equal(eckR,np.zeros((3)))
+        assert_almost_equal(eckT, np.zeros((3)))
+        assert_almost_equal(eckR, np.zeros((3)))
 
 
 if __name__ == "__main__":

@@ -113,8 +113,8 @@ def process_turbomole(
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Read results from a harmonic frequency calculation and store them in a Numpy .npz file."\
-                   +"Note that mass-weighted normal modes (L matrix) are stored!"
+        description="Read results from a harmonic frequency calculation and store them in a Numpy .npz file."
+        + "Note that mass-weighted normal modes (L matrix) are stored!"
     )
     parser.add_argument(
         "--turbomole-dir",

@@ -5,7 +5,16 @@ from typing import Any, Dict, List, Tuple
 from .derived import validate_derived
 from .model import Axis, Choice, ExplicitCase, Sweep, is_valid_key, is_valid_name
 
-AXIS_FIELDS = {"key", "values", "choices", "range", "format", "when", "active", "inactive"}
+AXIS_FIELDS = {
+    "key",
+    "values",
+    "choices",
+    "range",
+    "format",
+    "when",
+    "active",
+    "inactive",
+}
 CHOICE_FIELDS = {"name", "value", "set"}
 RANGE_FIELDS = {"start", "stop", "num", "step"}
 
@@ -37,7 +46,10 @@ def range_values(spec: Dict[str, Any], where: str, problems: List[str]) -> List[
         return [round(start + i * (stop - start) / (num - 1), 12) for i in range(num)]
     step = spec["step"]
     if not _is_number(step) or step == 0 or (stop - start) * step < 0:
-        problems.append("%s: 'step' must be a non-zero number that leads from 'start' towards 'stop'" % where)
+        problems.append(
+            "%s: 'step' must be a non-zero number that leads from 'start' towards 'stop'"
+            % where
+        )
         return []
     count = int(abs((stop - start) / step) + 1e-9) + 1
     values = [start + i * step for i in range(count)]
@@ -58,7 +70,9 @@ def _parse_choice(data: Any, where: str, problems: List[str]) -> Any:
         value = data.get("value", name)
         extra = data.get("set", {})
         if not isinstance(extra, dict) or not all(is_valid_key(k) for k in extra):
-            problems.append("%s: 'set' must be an object with valid parameter names as keys" % where)
+            problems.append(
+                "%s: 'set' must be an object with valid parameter names as keys" % where
+            )
             extra = {}
         return Choice(name, value, extra)
     if isinstance(data, (str, int, float)) and not isinstance(data, bool):
@@ -74,8 +88,10 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
         return None
     key: Any = data.get("key")
     if not isinstance(key, str) or not is_valid_key(key):
-        problems.append("%s: missing or invalid 'key' (letters, digits and underscores, not starting with a digit, not one of the "
-                        "built-in keys)" % where)
+        problems.append(
+            "%s: missing or invalid 'key' (letters, digits and underscores, not starting with a digit, not one of the "
+            "built-in keys)" % where
+        )
         return None
     where = "axis '%s'" % key
     for field_name in data:
@@ -84,7 +100,9 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
 
     kinds = [k for k in ("values", "choices", "range") if k in data]
     if len(kinds) != 1:
-        problems.append("%s: specify exactly one of 'values', 'choices' and 'range'" % where)
+        problems.append(
+            "%s: specify exactly one of 'values', 'choices' and 'range'" % where
+        )
         return None
     kind = kinds[0]
 
@@ -98,7 +116,9 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
             try:
                 choices.append(Choice(format(value, number_format), value))
             except (ValueError, TypeError):
-                problems.append("%s: invalid number format '%s'" % (where, number_format))
+                problems.append(
+                    "%s: invalid number format '%s'" % (where, number_format)
+                )
                 return None
     else:
         if "format" in data:
@@ -109,7 +129,10 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
             return None
         for i, entry in enumerate(entries):
             if kind == "values" and not (_is_number(entry) or isinstance(entry, str)):
-                problems.append("%s: values must be strings or numbers (use 'choices' for more)" % where)
+                problems.append(
+                    "%s: values must be strings or numbers (use 'choices' for more)"
+                    % where
+                )
                 continue
             choice = _parse_choice(entry, "%s, entry %d" % (where, i), problems)
             if choice is not None:
@@ -121,13 +144,18 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
     seen = set()
     for choice in choices:
         if not is_valid_name(choice.name):
-            problems.append("%s: invalid choice name %r (allowed are letters, digits and '._+-')" % (where, choice.name))
+            problems.append(
+                "%s: invalid choice name %r (allowed are letters, digits and '._+-')"
+                % (where, choice.name)
+            )
             continue
         if choice.name in seen:
             problems.append("%s: duplicate choice name '%s'" % (where, choice.name))
         seen.add(choice.name)
         if key in choice.extra:
-            problems.append("%s: choice '%s' sets '%s' itself in 'set'" % (where, choice.name, key))
+            problems.append(
+                "%s: choice '%s' sets '%s' itself in 'set'" % (where, choice.name, key)
+            )
 
     when = data.get("when")
     if when is not None and (not isinstance(when, dict) or not when):
@@ -139,11 +167,16 @@ def _parse_axis(data: Any, index: int, problems: List[str]) -> Any:
         active = True
     inactive = data.get("inactive", [])
     if not isinstance(inactive, list) or not all(isinstance(n, str) for n in inactive):
-        problems.append("%s: 'inactive' must be a list of choice names (strings)" % where)
+        problems.append(
+            "%s: 'inactive' must be a list of choice names (strings)" % where
+        )
         inactive = []
     for name in inactive:
         if name not in seen:
-            problems.append("%s: 'inactive' lists '%s', which is not a choice of the axis" % (where, name))
+            problems.append(
+                "%s: 'inactive' lists '%s', which is not a choice of the axis"
+                % (where, name)
+            )
     return Axis(key, choices, when, active, inactive)
 
 
@@ -169,14 +202,19 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
         if axis.when is not None:
             for key in axis.when:
                 if key not in known_keys:
-                    problems.append("axis '%s': 'when' refers to '%s', which is not set by an earlier axis" % (axis.key, key))
+                    problems.append(
+                        "axis '%s': 'when' refers to '%s', which is not set by an earlier axis"
+                        % (axis.key, key)
+                    )
         known_keys.add(axis.key)
         for choice in axis.choices:
             known_keys.update(choice.extra)
         sweep.axes.append(axis)
 
     exclude = data.get("exclude", [])
-    if not isinstance(exclude, list) or not all(isinstance(e, dict) and e for e in exclude):
+    if not isinstance(exclude, list) or not all(
+        isinstance(e, dict) and e for e in exclude
+    ):
         problems.append("'exclude' must be a list of non-empty objects")
     else:
         sweep.exclude = exclude
@@ -188,11 +226,21 @@ def parse_sweep(data: Any) -> Tuple[Sweep, List[str]]:
     for i, case in enumerate(included):
         where = "include[%d]" % i
         if not isinstance(case, dict) or set(case) - {"name", "parameters"}:
-            problems.append("%s: expected an object with the fields 'name' and 'parameters'" % where)
+            problems.append(
+                "%s: expected an object with the fields 'name' and 'parameters'" % where
+            )
         elif not is_valid_name(case.get("name")):
-            problems.append("%s: missing or invalid 'name' (allowed are letters, digits and '._+-')" % where)
-        elif not isinstance(case.get("parameters"), dict) or not all(is_valid_key(k) for k in case["parameters"]):
-            problems.append("%s: 'parameters' must be an object with valid parameter names as keys" % where)
+            problems.append(
+                "%s: missing or invalid 'name' (allowed are letters, digits and '._+-')"
+                % where
+            )
+        elif not isinstance(case.get("parameters"), dict) or not all(
+            is_valid_key(k) for k in case["parameters"]
+        ):
+            problems.append(
+                "%s: 'parameters' must be an object with valid parameter names as keys"
+                % where
+            )
         else:
             sweep.include.append(ExplicitCase(case["name"], case["parameters"]))
 

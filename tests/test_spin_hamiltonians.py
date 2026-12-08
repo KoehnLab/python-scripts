@@ -103,17 +103,17 @@ class TestSpinHamiltonians(unittest.TestCase):
         )
         MmatZ = -np.diag([3.0, 1.0, -1.0, -3.0])
 
-        ev1, U = diagonalizeSpinHamiltonian(Hmat,np.array([MmatX, MmatY, MmatZ]))
+        ev1, U = diagonalizeSpinHamiltonian(Hmat, np.array([MmatX, MmatY, MmatZ]))
         assert_array_almost_equal(
             ev1, np.array([-248.85528726, -248.85528726, -26.14471274, -26.14471274])
         )
         # test also standard choice of Kramers pair:
         MZT = np.matmul(np.conj(U.T), np.matmul(MmatZ, U))
-        self.assertAlmostEqual(MZT[0, 0],  2.97565832)
+        self.assertAlmostEqual(MZT[0, 0], 2.97565832)
         self.assertAlmostEqual(MZT[1, 1], -2.97565832)
-        self.assertAlmostEqual(MZT[2, 2],  0.97565832)
+        self.assertAlmostEqual(MZT[2, 2], 0.97565832)
         self.assertAlmostEqual(MZT[3, 3], -0.97565832)
-        self.assertAlmostEqual(MZT[0, 3],  0.31108551)
+        self.assertAlmostEqual(MZT[0, 3], 0.31108551)
 
         # test with Zeeman terms:
         ev2, _ = diagonalizeSpinHamiltonian(

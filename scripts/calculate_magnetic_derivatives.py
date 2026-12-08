@@ -12,7 +12,6 @@ import io
 
 from koehnlab import finite_differences, utilities, print_utilities
 
-
 XYZGeom = List[Tuple[str, np.ndarray]]
 
 

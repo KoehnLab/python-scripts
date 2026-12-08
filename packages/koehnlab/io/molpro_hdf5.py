@@ -61,7 +61,9 @@ def get_property_matrix(path: str, prop: str, basis: Basis):
 
         if "Description" in h5file[prop].attrs and h5file[prop].attrs[
             "Description"
-            ].lower().startswith("imaginary part of"): # type: ignore
+        ].lower().startswith(
+            "imaginary part of"
+        ):  # type: ignore
             prop_mat = 1j * h5file[prop][:]  # type: ignore
         else:
             prop_mat = h5file[prop][:]  # type: ignore

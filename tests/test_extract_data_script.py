@@ -14,7 +14,9 @@ script_dir = os.path.dirname(os.path.realpath(__file__))
 data_dir = os.path.join(script_dir, "data", "molpro_xml")
 
 # Load the script as module (the scripts directory is not a package)
-_spec = importlib.util.spec_from_file_location("extract_data", os.path.join(script_dir, "..", "scripts", "extract_data.py"))
+_spec = importlib.util.spec_from_file_location(
+    "extract_data", os.path.join(script_dir, "..", "scripts", "extract_data.py")
+)
 assert _spec is not None and _spec.loader is not None
 extract_data = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(extract_data)
@@ -50,29 +52,42 @@ class TestExtractDataScript(unittest.TestCase):
     def test_default_output_is_a_table(self):
         code, out, _ = self.run_script("-q", MULTI_STEP)
         self.assertEqual(code, 0)
-        self.assertEqual(out.splitlines()[0].split()[:3], ["molecule", "molecular_formula", "charge"])
+        self.assertEqual(
+            out.splitlines()[0].split()[:3], ["molecule", "molecular_formula", "charge"]
+        )
         self.assertIn("Exc. energy", out)
 
     def test_active_space_is_shown_by_default(self):
         code, out, _ = self.run_script("-q", MULTI_STEP)
         self.assertEqual(code, 0)
-        self.assertTrue({"active_space", "active_occ", "inactive_occ"} <= set(out.splitlines()[0].split()))
+        self.assertTrue(
+            {"active_space", "active_occ", "inactive_occ"}
+            <= set(out.splitlines()[0].split())
+        )
 
     def test_pivot_on_active_space(self):
         h2o = os.path.join(data_dir, "h2o.xml")
         for column in ("active_space", "active_occ"):
             with self.subTest(column):
-                code, out, err = self.run_script(h2o, "--pivot", column, "-o", self.path("p.csv"))
+                code, out, err = self.run_script(
+                    h2o, "--pivot", column, "-o", self.path("p.csv")
+                )
                 self.assertEqual(code, 0, err)
                 header = pd.read_csv(self.path("p.csv"), sep=";").columns
-                self.assertFalse({"active_space", "active_occ", "inactive_occ"} & set(header))
+                self.assertFalse(
+                    {"active_space", "active_occ", "inactive_occ"} & set(header)
+                )
 
     def test_output_file_format_from_suffix(self):
-        self.assertEqual(self.run_script("-q", MULTI_STEP, "-o", self.path("r.csv"))[0], 0)
+        self.assertEqual(
+            self.run_script("-q", MULTI_STEP, "-o", self.path("r.csv"))[0], 0
+        )
         self.assertEqual(len(pd.read_csv(self.path("r.csv"), sep=";")), 4)
 
     def test_pivot(self):
-        code, out, _ = self.run_script("-q", MULTI_STEP, DISPERSION, "--pivot", "command", "-p", "Energy")
+        code, out, _ = self.run_script(
+            "-q", MULTI_STEP, DISPERSION, "--pivot", "command", "-p", "Energy"
+        )
         self.assertEqual(code, 0)
         self.assertIn("DF-RKS", out.splitlines()[0])
 
@@ -107,7 +122,9 @@ class TestExtractDataScript(unittest.TestCase):
             self.assertEqual(f.read(), before)
         self.assertEqual([f for f in os.listdir(self.dir) if "tmp" in f], [])
 
-        code, _, _ = self.run_script("-q", self.path("b.xml"), "--merge-into", store, "--on-conflict", "replace")
+        code, _, _ = self.run_script(
+            "-q", self.path("b.xml"), "--merge-into", store, "--on-conflict", "replace"
+        )
         self.assertEqual(code, 0)
         frame = pd.read_csv(store, sep=";")
         self.assertIn(-38.6, list(frame["value"]))
@@ -121,10 +138,24 @@ class TestExtractDataScript(unittest.TestCase):
         with open(os.path.join(self.dir, "variant", "a.xml"), "w") as f:
             f.write(changed)
         store = self.path("store.csv")
-        self.assertEqual(self.run_script("-q", self.path("a.xml"), "--merge-into", store)[0], 0)
+        self.assertEqual(
+            self.run_script("-q", self.path("a.xml"), "--merge-into", store)[0], 0
+        )
         # Without a label of its own, the variant would conflict with the stored results
-        self.assertNotEqual(self.run_script("-q", os.path.join(self.dir, "variant", "a.xml"), "--merge-into", store)[0], 0)
-        code, _, _ = self.run_script("-q", os.path.join(self.dir, "variant", "a.xml"), "--label-from-path", "/(variant)/", "--merge-into", store)
+        self.assertNotEqual(
+            self.run_script(
+                "-q", os.path.join(self.dir, "variant", "a.xml"), "--merge-into", store
+            )[0],
+            0,
+        )
+        code, _, _ = self.run_script(
+            "-q",
+            os.path.join(self.dir, "variant", "a.xml"),
+            "--label-from-path",
+            "/(variant)/",
+            "--merge-into",
+            store,
+        )
         self.assertEqual(code, 0)
         frame = pd.read_csv(store, sep=";")
         self.assertEqual(list(frame["label"].dropna().unique()), ["variant"])
@@ -133,7 +164,12 @@ class TestExtractDataScript(unittest.TestCase):
 
     def test_label_column_is_shown_only_if_used(self):
         self.assertNotIn("label", self.run_script("-q", MULTI_STEP)[1].splitlines()[0])
-        self.assertIn("label", self.run_script("-q", MULTI_STEP, "--label-from-input", r"^basis=(\S+)")[1].splitlines()[0])
+        self.assertIn(
+            "label",
+            self.run_script("-q", MULTI_STEP, "--label-from-input", r"^basis=(\S+)")[
+                1
+            ].splitlines()[0],
+        )
 
     def test_invalid_label_regex(self):
         code, _, err = self.run_script("-q", MULTI_STEP, "--label-from-path", "(")
@@ -146,7 +182,9 @@ class TestExtractDataScript(unittest.TestCase):
         self.run_script("-q", DISPERSION, "--merge-into", store)
         self.assertEqual(len(pd.read_json(store)), 5)
 
-    @unittest.skipUnless(importlib.util.find_spec("openpyxl"), "openpyxl is not installed")
+    @unittest.skipUnless(
+        importlib.util.find_spec("openpyxl"), "openpyxl is not installed"
+    )
     def test_merge_into_excel(self):
         store = self.path("store.xlsx")
         self.assertEqual(self.run_script("-q", MULTI_STEP, "--merge-into", store)[0], 0)

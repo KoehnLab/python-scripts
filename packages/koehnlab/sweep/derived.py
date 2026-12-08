@@ -26,26 +26,50 @@ def validate_derived(definition: Any, where: str, problems: List[str]) -> None:
         return
     forms = [f for f in ("table", "rules", "sum", "product") if f in definition]
     if len(forms) != 1:
-        problems.append("%s: specify exactly one of 'table' (with 'from'), 'rules', 'sum' and 'product'" % where)
+        problems.append(
+            "%s: specify exactly one of 'table' (with 'from'), 'rules', 'sum' and 'product'"
+            % where
+        )
         return
     form = forms[0]
-    allowed = {"table": {"table", "from", "default"}, "rules": {"rules"}, "sum": {"sum"}, "product": {"product"}}[form]
+    allowed = {
+        "table": {"table", "from", "default"},
+        "rules": {"rules"},
+        "sum": {"sum"},
+        "product": {"product"},
+    }[form]
     for field_name in definition:
         if field_name not in allowed:
             problems.append("%s: unknown field '%s'" % (where, field_name))
     if form == "table":
-        if not isinstance(definition["table"], dict) or not isinstance(definition.get("from"), str):
-            problems.append("%s: 'table' must be an object and 'from' the name of a parameter" % where)
+        if not isinstance(definition["table"], dict) or not isinstance(
+            definition.get("from"), str
+        ):
+            problems.append(
+                "%s: 'table' must be an object and 'from' the name of a parameter"
+                % where
+            )
     elif form == "rules":
         rules = definition["rules"]
         if not isinstance(rules, list) or not rules:
             problems.append("%s: 'rules' must be a non-empty list" % where)
             return
         for i, rule in enumerate(rules):
-            if not isinstance(rule, dict) or "value" not in rule or set(rule) - {"when", "value"}:
-                problems.append("%s: rule %d must be an object with 'value' and optionally 'when'" % (where, i))
-            elif "when" in rule and (not isinstance(rule["when"], dict) or not rule["when"]):
-                problems.append("%s: 'when' of rule %d must be a non-empty object" % (where, i))
+            if (
+                not isinstance(rule, dict)
+                or "value" not in rule
+                or set(rule) - {"when", "value"}
+            ):
+                problems.append(
+                    "%s: rule %d must be an object with 'value' and optionally 'when'"
+                    % (where, i)
+                )
+            elif "when" in rule and (
+                not isinstance(rule["when"], dict) or not rule["when"]
+            ):
+                problems.append(
+                    "%s: 'when' of rule %d must be a non-empty object" % (where, i)
+                )
     else:
         parts = definition[form]
         if not isinstance(parts, list) or not parts:
@@ -55,7 +79,9 @@ def validate_derived(definition: Any, where: str, problems: List[str]) -> None:
             validate_derived(part, "%s, %s[%d]" % (where, form, i), problems)
 
 
-def evaluate_derived(definition: Dict[str, Any], parameters: Dict[str, Any], labels: Dict[str, str]) -> Any:
+def evaluate_derived(
+    definition: Dict[str, Any], parameters: Dict[str, Any], labels: Dict[str, str]
+) -> Any:
     """Evaluates a validated definition. Raises DerivedError if no value can be determined"""
     if "table" in definition:
         key = definition["from"]
@@ -66,7 +92,9 @@ def evaluate_derived(definition: Dict[str, Any], parameters: Dict[str, Any], lab
                 return definition["table"][candidate]
         if "default" in definition:
             return definition["default"]
-        raise DerivedError("no entry for %s=%s in the table" % (key, labels.get(key, parameters[key])))
+        raise DerivedError(
+            "no entry for %s=%s in the table" % (key, labels.get(key, parameters[key]))
+        )
     if "rules" in definition:
         for rule in definition["rules"]:
             if "when" not in rule or matches(parameters, labels, rule["when"]):
