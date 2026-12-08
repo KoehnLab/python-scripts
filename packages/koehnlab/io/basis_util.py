@@ -54,7 +54,7 @@ def get_spinmat_prod(spin_mat, row_states: int, col_states: int):
     kron_result = np.kron(spin_mat, dist_mat)
     return kron_result
 
-    multiplicity = len(spin_mat) 
+    multiplicity = len(spin_mat)
 
     dim = int(multiplicity * spat_num)
     spin = 0.5 * (multiplicity - 1)

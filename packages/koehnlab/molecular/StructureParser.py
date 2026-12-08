@@ -8,7 +8,12 @@ import re
 import numpy as np
 
 from .Element import Element
-from .PointGroups import adaptedPointGroupGenerators, pointGroupGenerators, reflectionMatrix, rotationMatrix
+from .PointGroups import (
+    adaptedPointGroupGenerators,
+    pointGroupGenerators,
+    reflectionMatrix,
+    rotationMatrix,
+)
 from .InternalCoordinates import (
     canonicalAngle,
     canonicalBond,
@@ -24,7 +29,8 @@ class StructureSpecError(ValueError):
 @dataclass(frozen=True)
 class Constraint:
     """A single structure parameter: a bond length (2 atoms, in Angstrom), a bond angle (3 atoms, in radians) or a
-    dihedral angle (4 atoms, in radians). The atoms are given by their (canonical) indices"""
+    dihedral angle (4 atoms, in radians). The atoms are given by their (canonical) indices
+    """
 
     indices: Tuple[int, ...]
     value: float
@@ -38,7 +44,8 @@ class Constraint:
 class SymmetryOperation:
     """A symmetry operation of the molecule: A 3x3 orthogonal matrix, acting on the position vectors, together with the
     permutation of the atoms it causes. The operation moves the position of every atom in a cycle to the position of the next
-    atom in the cycle (the last one to the first). Atoms that don't appear in any cycle stay where they are."""
+    atom in the cycle (the last one to the first). Atoms that don't appear in any cycle stay where they are.
+    """
 
     name: str
     matrix: np.ndarray
@@ -102,8 +109,15 @@ def _parseAxis(text: str) -> np.ndarray:
         axis = np.array([float(component) for component in text.split(",")])
     except ValueError:
         axis = np.zeros(0)
-    if axis.shape != (3,) or not np.all(np.isfinite(axis)) or np.linalg.norm(axis) < 1e-8:
-        raise ValueError("Invalid axis '%s' (expected x, y, z or three comma-separated numbers)" % text)
+    if (
+        axis.shape != (3,)
+        or not np.all(np.isfinite(axis))
+        or np.linalg.norm(axis) < 1e-8
+    ):
+        raise ValueError(
+            "Invalid axis '%s' (expected x, y, z or three comma-separated numbers)"
+            % text
+        )
 
     return axis / np.linalg.norm(axis)
 
@@ -120,7 +134,8 @@ def parseSymmetryOperation(text: str) -> np.ndarray:
     match = re.fullmatch(r"(sigma|[CS]\d+)\((.*)\)", text)
     if match is None:
         raise ValueError(
-            "Unknown symmetry operation '%s' (expected i, sigma(axis), Cn(axis) or Sn(axis))" % text
+            "Unknown symmetry operation '%s' (expected i, sigma(axis), Cn(axis) or Sn(axis))"
+            % text
         )
 
     kind, axis = match.group(1), _parseAxis(match.group(2))
@@ -141,7 +156,9 @@ def parseStructureSpec(path: str, geometry: Optional[str] = None) -> StructureSp
         return parseStructureSpecString(inputFile.read(), path, geometry)
 
 
-def parseStructureSpecString(text: str, source: str = "<string>", geometry: Optional[str] = None) -> StructureSpec:
+def parseStructureSpecString(
+    text: str, source: str = "<string>", geometry: Optional[str] = None
+) -> StructureSpec:
     """Parses a structure specification: One parameter per line, atoms are identified by labels consisting of an element
     symbol and a number (e.g. C1 or Cl2). Text after a '#' is ignored. The number of labels determines the type:
 
@@ -173,7 +190,10 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
     The geometry ('planar' or 'linear') can also be given as an argument, which is the same as the directive.
     """
     if geometry is not None and geometry not in GEOMETRIES.values():
-        raise ValueError("Unknown geometry '%s' (expected one of: %s)" % (geometry, ", ".join(GEOMETRIES.values())))
+        raise ValueError(
+            "Unknown geometry '%s' (expected one of: %s)"
+            % (geometry, ", ".join(GEOMETRIES.values()))
+        )
     spec = StructureSpec(geometry=geometry or "general")
     labelIndex: Dict[str, int] = {}
     seen: Dict[Tuple[int, ...], Tuple[float, int]] = {}
@@ -191,7 +211,9 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
         try:
             element = Element[symbol]
         except KeyError:
-            raise fail(lineNumber, "Unknown element '%s' in label '%s'" % (symbol, label))
+            raise fail(
+                lineNumber, "Unknown element '%s' in label '%s'" % (symbol, label)
+            )
 
         labelIndex[label] = len(spec.labels)
         spec.labels.append(label)
@@ -228,15 +250,24 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
                 if "<->" in token:
                     labels = [label.strip() for label in token.split("<->")]
                     if len(labels) != 2:
-                        raise fail(lineNumber, "'<->' exchanges exactly two atoms: '%s'" % token)
+                        raise fail(
+                            lineNumber,
+                            "'<->' exchanges exactly two atoms: '%s'" % token,
+                        )
                 else:
                     labels = [label.strip() for label in token.split("->")]
 
                 for label in labels:
                     if re.fullmatch(_LABEL, label) is None:
-                        raise fail(lineNumber, "Expected an atom label but found '%s'" % label)
+                        raise fail(
+                            lineNumber, "Expected an atom label but found '%s'" % label
+                        )
                     if label in used:
-                        raise fail(lineNumber, "Atom %s appears more than once in the symmetry operation" % label)
+                        raise fail(
+                            lineNumber,
+                            "Atom %s appears more than once in the symmetry operation"
+                            % label,
+                        )
                     used[label] = None
 
                 indices = tuple(atomIndex(label, lineNumber) for label in labels)
@@ -284,7 +315,9 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
 
         match = _LABEL_CHAIN.match(line)
         if match is None:
-            raise fail(lineNumber, "Expected atom labels like 'C1 - C2' but found '%s'" % line)
+            raise fail(
+                lineNumber, "Expected atom labels like 'C1 - C2' but found '%s'" % line
+            )
 
         labels = [label.strip() for label in match.group(1).split("-")]
         remainder = match.group(2)
@@ -292,7 +325,9 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
         if len(labels) > 4:
             raise fail(lineNumber, "At most 4 atoms (dihedral angle) are supported")
         if len(set(labels)) != len(labels):
-            raise fail(lineNumber, "An atom appears more than once in '%s'" % match.group(1))
+            raise fail(
+                lineNumber, "An atom appears more than once in '%s'" % match.group(1)
+            )
 
         def toNumber(token: str) -> float:
             try:
@@ -304,7 +339,9 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
         weightMatch = _WEIGHT.search(remainder)
         if weightMatch:
             weight = toNumber(weightMatch.group(1))
-            remainder = remainder[: weightMatch.start()] + remainder[weightMatch.end() :]
+            remainder = (
+                remainder[: weightMatch.start()] + remainder[weightMatch.end() :]
+            )
 
         value: Optional[float] = None
         tokens = remainder.split()
@@ -329,14 +366,20 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
             key: Tuple[int, ...] = canonicalBond(*indices)
         elif len(indices) == 3:
             if value is None:
-                raise fail(lineNumber, "Missing value for the angle (only bond records, i.e. lines with two atoms, may omit the value)")
+                raise fail(
+                    lineNumber,
+                    "Missing value for the angle (only bond records, i.e. lines with two atoms, may omit the value)",
+                )
             if not 0 <= value <= 180:
                 raise fail(lineNumber, "Angles must be between 0 and 180 degrees")
             value = math.radians(value)
             key = canonicalAngle(*indices)
         else:
             if value is None:
-                raise fail(lineNumber, "Missing value for the dihedral angle (only bond records, i.e. lines with two atoms, may omit the value)")
+                raise fail(
+                    lineNumber,
+                    "Missing value for the dihedral angle (only bond records, i.e. lines with two atoms, may omit the value)",
+                )
             value = float(wrapAngle(math.radians(value)))
             key = canonicalDihedral(*indices)
 
@@ -370,7 +413,9 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
         userOperations.append(np.diag([1.0, 1.0, -1.0]))
     for groupName in spec.groups:
         for name, matrix in adaptedPointGroupGenerators(groupName, userOperations):
-            existing = [op for op in spec.symmetry if np.allclose(op.matrix, matrix, atol=1e-8)]
+            existing = [
+                op for op in spec.symmetry if np.allclose(op.matrix, matrix, atol=1e-8)
+            ]
             if existing:
                 for operation in existing:
                     operation.partial = True
@@ -378,6 +423,8 @@ def parseStructureSpecString(text: str, source: str = "<string>", geometry: Opti
                 spec.symmetry.append(SymmetryOperation(name, matrix, (), (), True))
 
     if spec.nAtoms() == 0:
-        raise StructureSpecError("%s: The specification does not contain any atoms" % source)
+        raise StructureSpecError(
+            "%s: The specification does not contain any atoms" % source
+        )
 
     return spec

@@ -6,9 +6,10 @@ Guidance for AI coding agents working in this repository. The [README](README.md
 ## Layout
 
 - `packages/koehnlab/`: reusable library code, imported as `koehnlab` (needs `PYTHONPATH=<repo>/packages`). Sub-packages: `finite_differences`,
-  `io`, `molecular`, `print_utilities`, `spin_hamiltonians`, `utilities`.
-- `scripts/`: executable command-line tools built on the package (e.g. `extract_data.py`, `build_structure.py`).
-- `docs/`: user documentation for the larger tools (e.g. `molpro_xml_extraction.md`, `structure_builder.md`).
+  `io`, `molecular`, `print_utilities`, `spin_hamiltonians`, `sweep`, `utilities`.
+- `scripts/`: executable command-line tools built on the package (e.g. `extract_data.py`, `build_structure.py`, `create_sweep.py`).
+- `docs/`: user documentation for the larger tools (`molpro_xml_extraction.md`, `structure_builder.md`, `sweep.md`; index in `docs/README.md`),
+  example files in `docs/examples/`.
 - `tests/`: `unittest` tests, test data in `tests/data/`.
 
 ## Commands
@@ -18,10 +19,12 @@ export PYTHONPATH="$PWD/packages"
 python3 -m unittest                                   # all tests; must pass before committing
 python3 -m unittest tests.test_molpro_table           # a single module
 pyright                                               # type check (CI runs it too)
+black .                                               # format (CI runs `black --check`)
 ```
 
-Use `unittest` for running tests. CI (`.github/workflows/checks.yml`) runs `python3 -m unittest` and pyright on every PR, so both must be
-clean. Fix pyright errors in tests as well as in library code.
+Use `unittest` for running tests. CI (`.github/workflows/checks.yml`) runs `python3 -m unittest`, pyright and `black --check` on every PR,
+so all three must be clean. Fix pyright errors in tests as well as in library code. CI pins black to the 26.x releases; when that pin is
+raised, reformat the whole repository in a separate commit.
 
 ## Code conventions
 
@@ -32,8 +35,9 @@ clean. Fix pyright errors in tests as well as in library code.
   sub-package's `__init__.py`.
 - Keep external dependencies minimal. A new dependency must be added to `requirements.txt` (and documented if it is not obvious).
 - Match the surrounding style: type hints (`Optional[...]`), dataclasses for plain data, short docstrings stating what and, where non-obvious, why.
-  Lines go up to about 140 characters. There is no black config and existing files are not black-formatted, so do not reformat code you are not
-  changing.
+- All Python code is formatted with [black](https://pypi.org/project/black/) using its default settings (88 columns, no config file). Run
+  `black` on files you change before committing and never commit unformatted code. Prose in Markdown files is wrapped at about 150 columns
+  (tables and long links excepted).
 - Parsers and extractors never raise on malformed user data. They report it as a problem (string in `ParseResult.problems`, collected as
   `(path, text)` in `Extraction.problems`) and carry on, so one bad file does not abort a batch.
 - Keep the layers separate in the Molpro extraction: `molpro_xml.py` (parse to `Record`s, no pandas) -> `molpro_extract.py` (selection spec) ->

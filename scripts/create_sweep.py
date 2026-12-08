@@ -77,8 +77,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         epilog=EXAMPLE,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--spec", "-s", metavar="PATH", required=True, help="JSON file describing what to vary")
-    parser.add_argument("--skeleton", "-i", metavar="PATH", help="Skeleton of the input file (the file <case directory><input extension>)")
+    parser.add_argument(
+        "--spec",
+        "-s",
+        metavar="PATH",
+        required=True,
+        help="JSON file describing what to vary",
+    )
+    parser.add_argument(
+        "--skeleton",
+        "-i",
+        metavar="PATH",
+        help="Skeleton of the input file (the file <case directory><input extension>)",
+    )
     parser.add_argument(
         "--template-dir",
         "-t",
@@ -102,19 +113,40 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Skeleton of a run script that is created (executable) in every case directory, e.g. to submit the calculation",
     )
     parser.add_argument(
-        "--aux-dir", metavar="PATH", help="Directory whose contents (including subdirectories) are copied into every case directory"
+        "--aux-dir",
+        metavar="PATH",
+        help="Directory whose contents (including subdirectories) are copied into every case directory",
     )
     parser.add_argument(
         "--hooks",
         metavar="PATH",
         help="Python file with the optional functions derive(parameters) -> dict (additional parameters) and exclude(parameters) -> bool",
     )
-    parser.add_argument("--out-dir", "-o", metavar="PATH", default=".", help="Where to create the case directories (default: %(default)s)")
-    parser.add_argument("--basename", metavar="NAME", default="", help="Prefix of the names of the case directories")
     parser.add_argument(
-        "--input-extension", metavar="EXT", default=".inp", help="Extension of the input files, including the period (default: %(default)s)"
+        "--out-dir",
+        "-o",
+        metavar="PATH",
+        default=".",
+        help="Where to create the case directories (default: %(default)s)",
     )
-    parser.add_argument("--run-script-name", metavar="NAME", default="run", help="Name of the run scripts (default: %(default)s)")
+    parser.add_argument(
+        "--basename",
+        metavar="NAME",
+        default="",
+        help="Prefix of the names of the case directories",
+    )
+    parser.add_argument(
+        "--input-extension",
+        metavar="EXT",
+        default=".inp",
+        help="Extension of the input files, including the period (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--run-script-name",
+        metavar="NAME",
+        default="run",
+        help="Name of the run scripts (default: %(default)s)",
+    )
     parser.add_argument(
         "--job-name",
         metavar="NAME",
@@ -126,7 +158,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         type=positive_int,
         help="At most this many tasks of a job array run at once (default: no limit)",
     )
-    parser.add_argument("--no-submit-script", action="store_true", help="Don't write submit_all.sh and sweep_task.sh")
+    parser.add_argument(
+        "--no-submit-script",
+        action="store_true",
+        help="Don't write submit_all.sh and sweep_task.sh",
+    )
     parser.add_argument(
         "--extend",
         action="store_true",
@@ -139,7 +175,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Ignore the markings of axes and choices as inactive in the description and create all cases",
     )
     parser.add_argument(
-        "--dry-run", "-n", action="store_true", help="Only list the cases and their parameters, don't write anything"
+        "--dry-run",
+        "-n",
+        action="store_true",
+        help="Only list the cases and their parameters, don't write anything",
     )
     args = parser.parse_args(argv)
 
@@ -162,20 +201,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         directory = None
         if args.template_dir is not None:
-            directory, directory_problems = read_template_directory(args.template_dir, args.no_render)
+            directory, directory_problems = read_template_directory(
+                args.template_dir, args.no_render
+            )
             problems.extend(directory_problems)
         elif args.no_render:
             problems.append("--no-render only makes sense together with --template-dir")
         if args.skeleton is None and args.template_dir is None:
             problems.append("Specify --skeleton and/or --template-dir")
         templates = Templates(
-            read_text(args.skeleton) if args.skeleton else None, read_text(args.run_skeleton) if args.run_skeleton else None, directory
+            read_text(args.skeleton) if args.skeleton else None,
+            read_text(args.run_skeleton) if args.run_skeleton else None,
+            directory,
         )
     except (OSError, UnicodeDecodeError) as e:
         problems.append("Cannot read a skeleton file: %s" % e)
 
     if sweep is not None and templates is not None and not problems:
-        options = PlanOptions(args.basename, args.input_extension, args.run_script_name, args.all)
+        options = PlanOptions(
+            args.basename, args.input_extension, args.run_script_name, args.all
+        )
         plan = plan_sweep(sweep, templates, options, hooks)
         problems.extend(plan.problems)
         for warning in plan.warnings:
@@ -186,27 +231,50 @@ def main(argv: Optional[List[str]] = None) -> int:
                 print(case.case_dir)
                 for key, value in case.parameters.items():
                     text = str(value).replace("\n", " ")
-                    print("    %s = %s" % (key, text if len(text) <= 60 else text[:57] + "..."))
+                    print(
+                        "    %s = %s"
+                        % (key, text if len(text) <= 60 else text[:57] + "...")
+                    )
             print("%d case(s)" % len(plan.cases))
             groups = group_by_resources(plan.cases)
             if groups and not args.no_submit_script:
-                summary = "; ".join("%d x %s" % (len(g.cases), describe_resources(g.resources)) for g in groups)
+                summary = "; ".join(
+                    "%d x %s" % (len(g.cases), describe_resources(g.resources))
+                    for g in groups
+                )
                 print("Job arrays in submit_all.sh: %s" % summary)
             return 0
 
         if not problems:
-            submit = None if args.no_submit_script else SubmitOptions(args.job_name or args.basename or "sweep", args.max_running)
-            result = write_sweep(plan, args.out_dir, extend=args.extend, aux_dir=args.aux_dir, submit=submit)
+            submit = (
+                None
+                if args.no_submit_script
+                else SubmitOptions(
+                    args.job_name or args.basename or "sweep", args.max_running
+                )
+            )
+            result = write_sweep(
+                plan,
+                args.out_dir,
+                extend=args.extend,
+                aux_dir=args.aux_dir,
+                submit=submit,
+            )
             problems.extend(result.problems)
             for warning in result.warnings:
                 print("Warning: %s" % warning, file=sys.stderr)
             if not problems:
-                print("Created %d case(s) in %s (parameters recorded in %s)" % (len(result.created), args.out_dir, MANIFEST_NAME))
+                print(
+                    "Created %d case(s) in %s (parameters recorded in %s)"
+                    % (len(result.created), args.out_dir, MANIFEST_NAME)
+                )
                 if result.skipped:
                     print("Skipped %d existing case(s)" % len(result.skipped))
                 if result.submit_script:
                     print("Submit them to qjob with %s" % result.submit_script)
-                    print("(its arguments are passed on to qjob; --dry-run shows the job scripts)")
+                    print(
+                        "(its arguments are passed on to qjob; --dry-run shows the job scripts)"
+                    )
                 return 0
 
     for problem in problems:

@@ -13,7 +13,13 @@ from typing import Optional
 
 import lxml.etree as etree
 
-from .molpro_output import ActiveSpace, find_output_file, normalize_program, parse_molpro_output, read_output_input
+from .molpro_output import (
+    ActiveSpace,
+    find_output_file,
+    normalize_program,
+    parse_molpro_output,
+    read_output_input,
+)
 
 MOLPRO_NS = "http://www.molpro.net/schema/molpro-output"
 CML_NS = "http://www.xml-cml.org/schema"
@@ -123,7 +129,9 @@ def find_input_file(xml_path: str) -> Optional[str]:
     best = None
     for entry in entries:
         stem, suffix = os.path.splitext(entry)
-        if suffix not in INPUT_FILE_SUFFIXES or not (xml_stem == stem or xml_stem.startswith(stem + ".")):
+        if suffix not in INPUT_FILE_SUFFIXES or not (
+            xml_stem == stem or xml_stem.startswith(stem + ".")
+        ):
             continue
         key = (len(stem), -INPUT_FILE_SUFFIXES.index(suffix))
         if best is None or key > best[0]:
@@ -172,7 +180,10 @@ def _step_elements(job):
 
 
 def _elements_of_step(step) -> tuple:
-    atoms = step.findall("%s/%s/%s" % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS)))
+    atoms = step.findall(
+        "%s/%s/%s"
+        % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS))
+    )
     return tuple(a.get("elementType") for a in atoms)
 
 
@@ -212,21 +223,31 @@ def _irrep_tables_of_job(job) -> dict:
     # The molecule elements are children of the job or, in some Molpro versions, of the job step
     for molecule in job.iter(_q("molecule")):
         symmetry = molecule.find(_q("symmetry"))
-        cml_symmetry = molecule.find("%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS)))
+        cml_symmetry = molecule.find(
+            "%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS))
+        )
         if symmetry is None:
             continue
         table = {
             int(irrep.get("index")): _normalize_irrep(irrep.get("id", ""))
             for irrep in symmetry.findall(_q("irreducibleRepresentation"))
             # Some Molpro versions only number the irreps (id="1"), which is no name. These are taken from STANDARD_IRREPS
-            if irrep.get("index", "").isdigit() and irrep.get("id", "").strip() and not irrep.get("id", "").strip().isdigit()
+            if irrep.get("index", "").isdigit()
+            and irrep.get("id", "").strip()
+            and not irrep.get("id", "").strip().isdigit()
         }
-        point_group = _point_group_name(cml_symmetry.get("pointGroup")) if cml_symmetry is not None and cml_symmetry.get("pointGroup") else None
+        point_group = (
+            _point_group_name(cml_symmetry.get("pointGroup"))
+            if cml_symmetry is not None and cml_symmetry.get("pointGroup")
+            else None
+        )
         tables.setdefault(point_group, table)
     return tables
 
 
-def _irrep_name(index: Optional[int], point_group: Optional[str], tables: dict) -> Optional[str]:
+def _irrep_name(
+    index: Optional[int], point_group: Optional[str], tables: dict
+) -> Optional[str]:
     """Name of the irrep with Molpro's number index; None if unknown"""
     if index is None:
         return None
@@ -252,23 +273,38 @@ def _charge_from_orbitals(step) -> Optional[int]:
     charges: set = set()
     for molecule in step.findall(_q("molecule")):
         cml_molecule = molecule.find(_q("molecule", CML_NS))
-        formal_charge = None if cml_molecule is None else cml_molecule.get("formalCharge")
+        formal_charge = (
+            None if cml_molecule is None else cml_molecule.get("formalCharge")
+        )
         if formal_charge is None:
             continue
         for orbitals in molecule.findall(_q("orbitals")):
             state_electrons = orbitals.get("state_nelec")
-            occupations = [orbital.get("occupation") for orbital in orbitals.findall(_q("orbital"))]
+            occupations = [
+                orbital.get("occupation") for orbital in orbitals.findall(_q("orbital"))
+            ]
             # Separate sets of alpha and beta orbitals are not supported
-            if orbitals.get("spin") in ("alpha", "beta") or state_electrons is None or not occupations or None in occupations:
+            if (
+                orbitals.get("spin") in ("alpha", "beta")
+                or state_electrons is None
+                or not occupations
+                or None in occupations
+            ):
                 return None
-            charge = int(formal_charge) + int(state_electrons) - sum(float(o) for o in occupations)
+            charge = (
+                int(formal_charge)
+                + int(state_electrons)
+                - sum(float(o) for o in occupations)
+            )
             if abs(charge - round(charge)) > 0.01:
                 return None
             charges.add(round(charge))
     return charges.pop() if len(charges) == 1 else None
 
 
-def _active_space_from_orbitals(step, point_group: Optional[str]) -> Optional[ActiveSpace]:
+def _active_space_from_orbitals(
+    step, point_group: Optional[str]
+) -> Optional[ActiveSpace]:
     """Active space according to the occupation numbers of the (natural) orbitals that a MULTI step wrote to the XML file.
 
     Orbitals that are neither empty nor doubly occupied are active. Hence, active orbitals that happen to be exactly empty or
@@ -280,12 +316,21 @@ def _active_space_from_orbitals(step, point_group: Optional[str]) -> Optional[Ac
     for orbitals in step.findall("%s/%s" % (_q("molecule"), _q("orbitals"))):
         if orbitals.get("method") != "MCSCF":
             continue
-        entries = [(o.get("occupation"), o.get("symmetryID")) for o in orbitals.findall(_q("orbital"))]
+        entries = [
+            (o.get("occupation"), o.get("symmetryID"))
+            for o in orbitals.findall(_q("orbital"))
+        ]
         # Separate sets of alpha and beta orbitals are not supported
-        if orbitals.get("spin") in ("alpha", "beta") or not entries or any(None in entry for entry in entries):
+        if (
+            orbitals.get("spin") in ("alpha", "beta")
+            or not entries
+            or any(None in entry for entry in entries)
+        ):
             return None
         occupations = [(float(occupation), int(irrep)) for occupation, irrep in entries]
-        n_irreps = len(STANDARD_IRREPS.get(point_group or "", ())) or max(irrep for _, irrep in occupations)
+        n_irreps = len(STANDARD_IRREPS.get(point_group or "", ())) or max(
+            irrep for _, irrep in occupations
+        )
         active = [0] * n_irreps
         inactive = [0] * n_irreps
         electrons = 0.0
@@ -308,7 +353,8 @@ _OCCUPATION_TOLERANCE = 1e-6
 
 # Input blocks of MRCI, either in braces or on a single line
 _MRCI_BLOCK_REGEX = re.compile(
-    r"\{\s*(?:df-)?(?:mrci|cic?)\b[^}]*\}|^\s*(?:df-)?(?:mrci|cic?)\s*[;,][^{}\n]*$", re.IGNORECASE | re.MULTILINE
+    r"\{\s*(?:df-)?(?:mrci|cic?)\b[^}]*\}|^\s*(?:df-)?(?:mrci|cic?)\s*[;,][^{}\n]*$",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -318,11 +364,14 @@ def _mrci_specifies_electrons(input_text: Optional[str]) -> bool:
         return False
     text = "\n".join(line.split("!", 1)[0] for line in input_text.splitlines())
     return any(
-        _ELECTRONS_SPEC_REGEX.search(block) or _CHARGE_SPEC_REGEX.search(block) for block in _MRCI_BLOCK_REGEX.findall(text)
+        _ELECTRONS_SPEC_REGEX.search(block) or _CHARGE_SPEC_REGEX.search(block)
+        for block in _MRCI_BLOCK_REGEX.findall(text)
     )
 
 
-def _from_orbitals(evaluate, result: "ParseResult", step_index: int, command: str, *args):
+def _from_orbitals(
+    evaluate, result: "ParseResult", step_index: int, command: str, *args
+):
     """Evaluates the orbitals of a step; malformed numbers are reported as problem and give None"""
     try:
         return evaluate(*args)
@@ -334,11 +383,14 @@ def _from_orbitals(evaluate, result: "ParseResult", step_index: int, command: st
 
 
 # Statements of the input that specify the number of electrons, or the charge
-_ELECTRONS_SPEC_REGEX = re.compile(r"\bnelec\s*=|\bwf\s*,\s*(?!sym\b|spin\b|charge\b)[^,;}\s]", re.IGNORECASE)
+_ELECTRONS_SPEC_REGEX = re.compile(
+    r"\bnelec\s*=|\bwf\s*,\s*(?!sym\b|spin\b|charge\b)[^,;}\s]", re.IGNORECASE
+)
 _CHARGE_SPEC_REGEX = re.compile(r"\bcharge\s*=", re.IGNORECASE)
 # Commands that compute reference wavefunctions (HF, KS, MCSCF)
 _REFERENCE_REGEX = re.compile(
-    r"(?<![\w\-/.=])(?:l?df-)?(?:[ru]?(?:hf|ks)|multi|mcscf|casscf|casci)(?:-scf)?(?![\w\-/.=])", re.IGNORECASE
+    r"(?<![\w\-/.=])(?:l?df-)?(?:[ru]?(?:hf|ks)|multi|mcscf|casscf|casci)(?:-scf)?(?![\w\-/.=])",
+    re.IGNORECASE,
 )
 
 
@@ -403,7 +455,9 @@ class _ChargeTracker:
 
     def __init__(self, segments: list, commands: list):
         self.segments = segments
-        self.assigned = _align([normalize_program(c) for c in commands], [s.program for s in segments])
+        self.assigned = _align(
+            [normalize_program(c) for c in commands], [s.program for s in segments]
+        )
         # Number of non-nested steps seen so far and of output segments applied so far
         self.step = 0
         self.position = 0
@@ -440,10 +494,17 @@ class _ChargeTracker:
         output_charge = None if segment is None else segment.charge
 
         conflict = None
-        if xml_charge is not None and output_charge is not None and xml_charge != output_charge:
-            conflict = "The charge is %d according to the XML file but %d according to the output file; using the former" % (
-                xml_charge,
-                output_charge,
+        if (
+            xml_charge is not None
+            and output_charge is not None
+            and xml_charge != output_charge
+        ):
+            conflict = (
+                "The charge is %d according to the XML file but %d according to the output file; using the former"
+                % (
+                    xml_charge,
+                    output_charge,
+                )
             )
         if xml_charge is not None:
             self.current = xml_charge
@@ -468,25 +529,41 @@ class _ActiveSpaceTracker:
         # (active_occ, inactive_occ) -> set of (number of active electrons or None, charge) of the steps reporting these orbital spaces
         self.electrons: dict = {}
 
-    def _reused_electrons(self, orbitals: tuple, charge: Optional[int]) -> Optional[int]:
+    def _reused_electrons(
+        self, orbitals: tuple, charge: Optional[int]
+    ) -> Optional[int]:
         """The number of active electrons of earlier steps with these orbital spaces, if they agree and fit the charge"""
         seen = self.electrons.get(orbitals, set())
         numbers = {number for number, _ in seen}
-        if not self.may_reuse or len(numbers) != 1 or charge not in {c for _, c in seen}:
+        if (
+            not self.may_reuse
+            or len(numbers) != 1
+            or charge not in {c for _, c in seen}
+        ):
             return None
         return numbers.pop()
 
-    def active_space_of(self, command: str, nested: bool, charge: Optional[int], reported: Optional[ActiveSpace]) -> Optional[ActiveSpace]:
+    def active_space_of(
+        self,
+        command: str,
+        nested: bool,
+        charge: Optional[int],
+        reported: Optional[ActiveSpace],
+    ) -> Optional[ActiveSpace]:
         """The active space of a step, given what is reported for the step itself"""
         command = normalize_program(command)
         space = reported
         if space is not None:
             orbitals = (space.active_occ, space.inactive_occ)
             if space.electrons is not None or space.ambiguous:
-                self.electrons.setdefault(orbitals, set()).add((space.electrons, charge))
+                self.electrons.setdefault(orbitals, set()).add(
+                    (space.electrons, charge)
+                )
             else:
                 # MRCI does not print the number of electrons
-                space = replace(space, electrons=self._reused_electrons(orbitals, charge))
+                space = replace(
+                    space, electrons=self._reused_electrons(orbitals, charge)
+                )
         if not nested:
             self.by_command.setdefault(command, set()).add(space)
         elif space is None:
@@ -501,7 +578,11 @@ def _active_space_columns(space: Optional[ActiveSpace]) -> dict:
     if space is None:
         return {}
     return {
-        "active_space": None if space.electrons is None else "CAS(%d,%d)" % (space.electrons, sum(space.active_occ)),
+        "active_space": (
+            None
+            if space.electrons is None
+            else "CAS(%d,%d)" % (space.electrons, sum(space.active_occ))
+        ),
         "active_occ": ",".join(str(n) for n in space.active_occ),
         "inactive_occ": ",".join(str(n) for n in space.inactive_occ),
     }
@@ -523,7 +604,9 @@ def parse_molpro_xml(path: str) -> ParseResult:
         for step, parent_command, _ in _step_elements(job)
         if parent_command is None
     ]
-    charges = _ChargeTracker(parse_molpro_output(output_file) if output_file else [], commands)
+    charges = _ChargeTracker(
+        parse_molpro_output(output_file) if output_file else [], commands
+    )
 
     active_spaces = _ActiveSpaceTracker()
 
@@ -539,11 +622,17 @@ def parse_molpro_xml(path: str) -> ParseResult:
         if input_text is None:
             input_file = find_input_file(path)
             if input_file is None:
-                result.problems.append("Job %d is missing the input element and no input file was found" % job_index)
+                result.problems.append(
+                    "Job %d is missing the input element and no input file was found"
+                    % job_index
+                )
             else:
                 input_text = _read_input_file(input_file)
                 if input_text is None:
-                    result.problems.append("Job %d: could not read input file '%s'" % (job_index, input_file))
+                    result.problems.append(
+                        "Job %d: could not read input file '%s'"
+                        % (job_index, input_file)
+                    )
         if input_text is not None:
             result.inputs[job_index] = input_text
 
@@ -563,32 +652,57 @@ def parse_molpro_xml(path: str) -> ParseResult:
             point_group = _point_group_of_step(step) or point_group
             summary = step.find(_q("summary"))
             if summary is not None:
-                basis_set = summary.get("basis") or _basis_from_overall_method(summary.get("overall_method")) or basis_set
+                basis_set = (
+                    summary.get("basis")
+                    or _basis_from_overall_method(summary.get("overall_method"))
+                    or basis_set
+                )
                 functional = summary.get("density_functional")
 
             messages = tuple(
-                "%s: %s" % (e.get("type", "Error"), e.get("message", "")) for e in step.findall(_q("error"))
+                "%s: %s" % (e.get("type", "Error"), e.get("message", ""))
+                for e in step.findall(_q("error"))
             )
             errored = any(m.startswith("Error") for m in messages)
             for message in messages:
-                result.problems.append("Step %d (%s): %s" % (step_index, command, message))
+                result.problems.append(
+                    "Step %d (%s): %s" % (step_index, command, message)
+                )
 
-            xml_charge = _from_orbitals(_charge_from_orbitals, result, step_index, command, step)
+            xml_charge = _from_orbitals(
+                _charge_from_orbitals, result, step_index, command, step
+            )
             charge, conflict = charges.charge_of(parent_command is not None, xml_charge)
             if conflict:
-                result.problems.append("Step %d (%s): %s" % (step_index, command, conflict))
+                result.problems.append(
+                    "Step %d (%s): %s" % (step_index, command, conflict)
+                )
 
             # The output takes precedence over the occupation numbers
             reported = None if charges.segment is None else charges.segment.active_space
-            reported = reported or _from_orbitals(_active_space_from_orbitals, result, step_index, command, step, point_group)
-            active_space = active_spaces.active_space_of(command, parent_command is not None, charge, reported)
+            reported = reported or _from_orbitals(
+                _active_space_from_orbitals,
+                result,
+                step_index,
+                command,
+                step,
+                point_group,
+            )
+            active_space = active_spaces.active_space_of(
+                command, parent_command is not None, charge, reported
+            )
 
             for prop in step.findall(_q("property")):
                 raw_value = prop.get("value", "")
                 state_symmetry = _int_or_none(prop.get("stateSymmetry"))
                 irrep = _irrep_name(state_symmetry, point_group, irrep_tables)
                 if state_symmetry is not None and irrep is None:
-                    problem = "Step %d (%s): unknown irrep %d in point group %s" % (step_index, command, state_symmetry, point_group)
+                    problem = "Step %d (%s): unknown irrep %d in point group %s" % (
+                        step_index,
+                        command,
+                        state_symmetry,
+                        point_group,
+                    )
                     if problem not in result.problems:
                         result.problems.append(problem)
                 result.records.append(
@@ -644,7 +758,9 @@ def hill_formula(elements) -> str:
     for element in elements:
         counts[element] = counts.get(element, 0) + 1
     if "C" in counts:
-        order = [e for e in ("C", "H") if e in counts] + sorted(e for e in counts if e not in ("C", "H"))
+        order = [e for e in ("C", "H") if e in counts] + sorted(
+            e for e in counts if e not in ("C", "H")
+        )
     else:
         order = sorted(counts)
     return "".join(e if counts[e] == 1 else "%s%d" % (e, counts[e]) for e in order)
@@ -682,7 +798,9 @@ def name_molecules(result: ParseResult) -> None:
     """
     for job_index in sorted({r.job_index for r in result.records}):
         job_records = [r for r in result.records if r.job_index == job_index]
-        formulas = [hill_formula(r.elements) if r.elements else None for r in job_records]
+        formulas = [
+            hill_formula(r.elements) if r.elements else None for r in job_records
+        ]
         distinct = list(dict.fromkeys(f for f in formulas if f is not None))
         xyz_names = xyz_names_from_input(result.inputs.get(job_index, ""))
 
@@ -693,5 +811,7 @@ def name_molecules(result: ParseResult) -> None:
         single_xyz = xyz_names[0] if len(xyz_names) == 1 and not distinct else None
 
         for record, formula in zip(job_records, formulas):
-            record.molecular_formula = None if formula is None else formula + charge_suffix(record.charge)
+            record.molecular_formula = (
+                None if formula is None else formula + charge_suffix(record.charge)
+            )
             record.molecule = single_xyz if formula is None else by_formula.get(formula)

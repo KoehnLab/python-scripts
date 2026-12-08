@@ -51,7 +51,11 @@ def format_for_path(path: str) -> OutputFormat:
             return fmt
     raise ValueError(
         "Cannot infer the output format from '%s'. Use one of the suffixes %s or specify the format explicitly (%s)"
-        % (path, ", ".join(s for f in _FORMATS.values() for s in f.suffixes), ", ".join(_FORMATS))
+        % (
+            path,
+            ", ".join(s for f in _FORMATS.values() for s in f.suffixes),
+            ", ".join(_FORMATS),
+        )
     )
 
 
@@ -62,7 +66,9 @@ def read_table(path: str, fmt: Optional[str] = None) -> pd.DataFrame:
     """
     output_format = _FORMATS[fmt] if fmt is not None and fmt in _FORMATS else None
     if fmt is not None and output_format is None:
-        raise ValueError("Unknown format '%s'. Available formats: %s" % (fmt, ", ".join(_FORMATS)))
+        raise ValueError(
+            "Unknown format '%s'. Available formats: %s" % (fmt, ", ".join(_FORMATS))
+        )
     if output_format is None:
         output_format = format_for_path(path)
     if output_format.read is None:
@@ -73,7 +79,9 @@ def read_table(path: str, fmt: Optional[str] = None) -> pd.DataFrame:
     return output_format.read(path)
 
 
-def write_table(frame: pd.DataFrame, destination: Optional[str] = None, fmt: Optional[str] = None) -> None:
+def write_table(
+    frame: pd.DataFrame, destination: Optional[str] = None, fmt: Optional[str] = None
+) -> None:
     """Writes the table to the destination.
 
     The destination is a file path or None for stdout. The format is given by name or, if omitted, inferred from the suffix of
@@ -81,7 +89,10 @@ def write_table(frame: pd.DataFrame, destination: Optional[str] = None, fmt: Opt
     """
     if fmt is not None:
         if fmt not in _FORMATS:
-            raise ValueError("Unknown output format '%s'. Available formats: %s" % (fmt, ", ".join(_FORMATS)))
+            raise ValueError(
+                "Unknown output format '%s'. Available formats: %s"
+                % (fmt, ", ".join(_FORMATS))
+            )
         output_format = _FORMATS[fmt]
     elif destination is not None:
         output_format = format_for_path(destination)
@@ -91,7 +102,9 @@ def write_table(frame: pd.DataFrame, destination: Optional[str] = None, fmt: Opt
     if destination is not None:
         output_format.write(frame, destination)
     else:
-        output_format.write(frame, sys.stdout.buffer if output_format.binary else sys.stdout)
+        output_format.write(
+            frame, sys.stdout.buffer if output_format.binary else sys.stdout
+        )
 
 
 def _write_text(text: str, target) -> None:
@@ -113,7 +126,9 @@ def _write_markdown(frame: pd.DataFrame, target) -> None:
     try:
         text = frame.to_markdown(index=False)
     except ImportError as e:
-        raise ImportError("Writing Markdown requires the 'tabulate' package (pip3 install tabulate)") from e
+        raise ImportError(
+            "Writing Markdown requires the 'tabulate' package (pip3 install tabulate)"
+        ) from e
     _write_text(text + "\n", target)
 
 
@@ -145,7 +160,10 @@ def _optional(function: Callable, library: str, pip_name: str) -> Callable:
         try:
             function(frame, target)
         except ImportError as e:
-            raise ImportError("Writing this format requires the '%s' package (pip3 install %s)" % (library, pip_name)) from e
+            raise ImportError(
+                "Writing this format requires the '%s' package (pip3 install %s)"
+                % (library, pip_name)
+            ) from e
 
     return write
 
@@ -155,7 +173,10 @@ def _optional_read(function: Callable, library: str, pip_name: str) -> Callable:
         try:
             return function(path)
         except ImportError as e:
-            raise ImportError("Reading this format requires the '%s' package (pip3 install %s)" % (library, pip_name)) from e
+            raise ImportError(
+                "Reading this format requires the '%s' package (pip3 install %s)"
+                % (library, pip_name)
+            ) from e
 
     return read
 
@@ -163,22 +184,42 @@ def _optional_read(function: Callable, library: str, pip_name: str) -> Callable:
 for _fmt in (
     OutputFormat("table", (".txt",), _write_table),
     OutputFormat(
-        "csv", (".csv",), lambda frame, target: frame.to_csv(target, sep=CSV_SEPARATOR, index=False),
+        "csv",
+        (".csv",),
+        lambda frame, target: frame.to_csv(target, sep=CSV_SEPARATOR, index=False),
         read=lambda path: pd.read_csv(path, sep=CSV_SEPARATOR),
     ),
     OutputFormat(
-        "tsv", (".tsv",), lambda frame, target: frame.to_csv(target, sep="\t", index=False),
+        "tsv",
+        (".tsv",),
+        lambda frame, target: frame.to_csv(target, sep="\t", index=False),
         read=lambda path: pd.read_csv(path, sep="\t"),
     ),
-    OutputFormat("json", (".json",), _write_json, read=lambda path: pd.read_json(path, orient="records")),
-    OutputFormat("jsonl", (".jsonl", ".ndjson"), _write_jsonl, read=lambda path: pd.read_json(path, orient="records", lines=True)),
+    OutputFormat(
+        "json",
+        (".json",),
+        _write_json,
+        read=lambda path: pd.read_json(path, orient="records"),
+    ),
+    OutputFormat(
+        "jsonl",
+        (".jsonl", ".ndjson"),
+        _write_jsonl,
+        read=lambda path: pd.read_json(path, orient="records", lines=True),
+    ),
     OutputFormat("markdown", (".md",), _write_markdown),
     OutputFormat(
-        "parquet", (".parquet",), _optional(lambda f, t: f.to_parquet(t, index=False), "pyarrow", "pyarrow"), binary=True,
+        "parquet",
+        (".parquet",),
+        _optional(lambda f, t: f.to_parquet(t, index=False), "pyarrow", "pyarrow"),
+        binary=True,
         read=_optional_read(pd.read_parquet, "pyarrow", "pyarrow"),
     ),
     OutputFormat(
-        "excel", (".xlsx",), _optional(_write_excel, "openpyxl", "openpyxl"), binary=True,
+        "excel",
+        (".xlsx",),
+        _optional(_write_excel, "openpyxl", "openpyxl"),
+        binary=True,
         read=_optional_read(pd.read_excel, "openpyxl", "openpyxl"),
     ),
 ):

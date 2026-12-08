@@ -58,7 +58,8 @@ class TestInternalCoordinates(unittest.TestCase):
         # Mirror image changes the sign
         mirror = right * np.array([1, 1, -1])
         assert_almost_equal(
-            dihedralAngles(right, [(0, 1, 2, 3)]), -dihedralAngles(mirror, [(0, 1, 2, 3)])
+            dihedralAngles(right, [(0, 1, 2, 3)]),
+            -dihedralAngles(mirror, [(0, 1, 2, 3)]),
         )
 
         # Linear arrangement
@@ -76,7 +77,11 @@ class TestInternalCoordinates(unittest.TestCase):
         )
 
         # Rotations and translations don't either
-        rotated = coords @ Rotation.from_quat(np.random.default_rng(1).normal(size=4)).as_matrix().T + 3.0
+        rotated = (
+            coords
+            @ Rotation.from_quat(np.random.default_rng(1).normal(size=4)).as_matrix().T
+            + 3.0
+        )
         assert_almost_equal(dihedralAngles(coords, d), dihedralAngles(rotated, d))
 
     def test_wrap(self):
@@ -109,7 +114,15 @@ class TestInternalCoordinates(unittest.TestCase):
         angles = findAngles(bonds, 8)
         self.assertEqual(
             sorted(angles),
-            [(0, 1, 2), (0, 1, 4), (1, 2, 3), (2, 1, 4), (5, 6, 7), (5, 7, 6), (6, 5, 7)],
+            [
+                (0, 1, 2),
+                (0, 1, 4),
+                (1, 2, 3),
+                (2, 1, 4),
+                (5, 6, 7),
+                (5, 7, 6),
+                (6, 5, 7),
+            ],
         )
 
         dihedrals = findDihedrals(bonds, 8)

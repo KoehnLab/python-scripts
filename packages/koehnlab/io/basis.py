@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class Basis(Enum):
     # Basis of 0-th order wavefunctions
     WF0 = 0

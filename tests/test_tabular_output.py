@@ -9,7 +9,12 @@ import unittest
 
 import pandas as pd
 
-from koehnlab.io.tabular_output import available_formats, format_for_path, read_table, write_table
+from koehnlab.io.tabular_output import (
+    available_formats,
+    format_for_path,
+    read_table,
+    write_table,
+)
 
 
 def example_table() -> pd.DataFrame:
@@ -65,13 +70,19 @@ class TestTabularOutput(unittest.TestCase):
             write_table(example_table(), fmt="csv")
         self.assertTrue(out.getvalue().startswith("molecule;state;value"))
 
-    @unittest.skipUnless(importlib.util.find_spec("pyarrow"), "pyarrow is not installed")
+    @unittest.skipUnless(
+        importlib.util.find_spec("pyarrow"), "pyarrow is not installed"
+    )
     def test_parquet_roundtrip(self):
         write_table(example_table(), self.path("t.parquet"))
         frame = pd.read_parquet(self.path("t.parquet"))
-        pd.testing.assert_frame_equal(frame, example_table(), check_dtype=False, check_categorical=False)
+        pd.testing.assert_frame_equal(
+            frame, example_table(), check_dtype=False, check_categorical=False
+        )
 
-    @unittest.skipUnless(importlib.util.find_spec("openpyxl"), "openpyxl is not installed")
+    @unittest.skipUnless(
+        importlib.util.find_spec("openpyxl"), "openpyxl is not installed"
+    )
     def test_excel_roundtrip(self):
         write_table(example_table(), self.path("t.xlsx"))
         self.assertEqual(len(pd.read_excel(self.path("t.xlsx"))), 2)

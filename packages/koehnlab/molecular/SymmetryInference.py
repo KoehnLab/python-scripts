@@ -66,7 +66,11 @@ def _candidates(
         neighbors[j].add(i)
 
     signature = [
-        (spec.elements[i].atomicNumber(), len(neighbors[i]), tuple(sorted(spec.elements[j].atomicNumber() for j in neighbors[i])))
+        (
+            spec.elements[i].atomicNumber(),
+            len(neighbors[i]),
+            tuple(sorted(spec.elements[j].atomicNumber() for j in neighbors[i])),
+        )
         for i in range(nAtoms)
     ]
     labels = spec.labels
@@ -118,26 +122,40 @@ def _candidates(
 
     def bondsOf(atom: int) -> str:
         count = len(neighbors[atom])
-        return "%d bond%s: %s" % (count, "" if count == 1 else "s", ", ".join(labels[n] for n in sorted(neighbors[atom])))
+        return "%d bond%s: %s" % (
+            count,
+            "" if count == 1 else "s",
+            ", ".join(labels[n] for n in sorted(neighbors[atom])),
+        )
 
     def _explainFailure(atom: int) -> str:
         """Describes why no image can be found for the atom, in the current state of the search"""
-        text = "The mapping breaks down at %s (%s, %s)" % (labels[atom], spec.elements[atom].symbol(), bondsOf(atom))
+        text = "The mapping breaks down at %s (%s, %s)" % (
+            labels[atom],
+            spec.elements[atom].symbol(),
+            bondsOf(atom),
+        )
 
         anchor = next((b for b in sorted(neighbors[atom]) if image[b] != -1), None)
         if anchor is None:
-            return text + ": no unused atom with the same element and number of bonds is available"
+            return (
+                text
+                + ": no unused atom with the same element and number of bonds is available"
+            )
 
         candidates = [
             t
             for t in sorted(neighbors[image[anchor]])
             if spec.elements[t] == spec.elements[atom] and preimage[t] == -1
         ]
-        text += ": %s is moved to %s, so %s would have to be moved to an atom of the same element bonded to %s" % (
-            labels[anchor],
-            labels[image[anchor]],
-            labels[atom],
-            labels[image[anchor]],
+        text += (
+            ": %s is moved to %s, so %s would have to be moved to an atom of the same element bonded to %s"
+            % (
+                labels[anchor],
+                labels[image[anchor]],
+                labels[atom],
+                labels[image[anchor]],
+            )
         )
         if not candidates:
             return text + ", but there is none"
@@ -176,9 +194,15 @@ def _candidates(
         for target in [atom] + [t for t in range(nAtoms) if t != atom]:
             if preimage[target] != -1 or signature[target] != signature[atom]:
                 continue
-            if any(image[b] != -1 and image[b] not in neighbors[target] for b in neighbors[atom]):
+            if any(
+                image[b] != -1 and image[b] not in neighbors[target]
+                for b in neighbors[atom]
+            ):
                 continue
-            if any(preimage[d] != -1 and preimage[d] not in neighbors[atom] for d in neighbors[target]):
+            if any(
+                preimage[d] != -1 and preimage[d] not in neighbors[atom]
+                for d in neighbors[target]
+            ):
                 continue
 
             found = True
@@ -195,7 +219,8 @@ def _candidates(
 
     if steps > _MAX_SEARCH_STEPS or len(solutions) >= _MAX_CANDIDATES:
         raise StructureSpecError(
-            "Too many possible atom mappings for the symmetry operation %s, specify more of its atoms" % operation.name
+            "Too many possible atom mappings for the symmetry operation %s, specify more of its atoms"
+            % operation.name
         )
 
     explanation = ""
@@ -206,18 +231,28 @@ def _candidates(
                 "all atoms)" % order_k
             )
         elif stuck[0] >= 0:
-            explanation = stuck[1] + ". Check for missing or extra bonds around these atoms"
+            explanation = (
+                stuck[1] + ". Check for missing or extra bonds around these atoms"
+            )
 
     return solutions, explanation
 
 
 def _describe(permutation: Sequence[int], labels: Sequence[str], limit: int = 4) -> str:
-    parts = ["%s->%s" % (labels[i], labels[t]) for i, t in enumerate(permutation) if i != t]
-    return ", ".join(parts[:limit]) + (", ..." if len(parts) > limit else "") if parts else "all atoms fixed"
+    parts = [
+        "%s->%s" % (labels[i], labels[t]) for i, t in enumerate(permutation) if i != t
+    ]
+    return (
+        ", ".join(parts[:limit]) + (", ..." if len(parts) > limit else "")
+        if parts
+        else "all atoms fixed"
+    )
 
 
 def completeOperation(
-    operation: SymmetryOperation, spec: StructureSpec, coordinates: Optional[np.ndarray] = None
+    operation: SymmetryOperation,
+    spec: StructureSpec,
+    coordinates: Optional[np.ndarray] = None,
 ) -> SymmetryOperation:
     """Infers the missing atoms of a partial symmetry operation from the bonds of the specification: The operation has to map
     the bond graph onto itself while preserving the elements, contain the given atoms and have a permutation whose cycles
@@ -236,13 +271,21 @@ def completeOperation(
         if coordinates is not None:
             rotated = coordinates @ operation.matrix.T
             costs = [
-                float(np.sqrt(np.mean(np.sum((rotated - coordinates[list(c)]) ** 2, axis=1))))
+                float(
+                    np.sqrt(
+                        np.mean(np.sum((rotated - coordinates[list(c)]) ** 2, axis=1))
+                    )
+                )
                 for c in candidates
             ]
             ranking = np.argsort(costs, kind="stable")
             best = costs[ranking[0]]
             second = costs[ranking[1]]
-            if best < _GEOMETRY_ACCEPTANCE and second - best > _GEOMETRY_MARGIN and second > 2 * best:
+            if (
+                best < _GEOMETRY_ACCEPTANCE
+                and second - best > _GEOMETRY_MARGIN
+                and second > 2 * best
+            ):
                 candidates = [candidates[ranking[0]]]
 
         if len(candidates) > 1:
@@ -254,7 +297,11 @@ def completeOperation(
                     len(candidates),
                     _describe(candidates[0], spec.labels),
                     _describe(candidates[1], spec.labels),
-                    "." if coordinates is None else " or provide a starting geometry that is closer to the symmetry.",
+                    (
+                        "."
+                        if coordinates is None
+                        else " or provide a starting geometry that is closer to the symmetry."
+                    ),
                 )
             )
 
@@ -326,14 +373,21 @@ def _groupTable(
             assigned[target] = product
             queue.append(target)
 
-    return {group.keys[i]: (permutation, group.matrices[i]) for i, permutation in assigned.items()}
+    return {
+        group.keys[i]: (permutation, group.matrices[i])
+        for i, permutation in assigned.items()
+    }
 
 
 def _confinement(table: _Table, nAtoms: int) -> int:
     """Dimension of the space that the atoms are confined to because some operations leave all atoms where they are (3 if there
     are no such operations; the operations then require, e.g., a planar molecule)"""
     identity = tuple(range(nAtoms))
-    rows = [matrix - np.eye(3) for permutation, matrix in table.values() if permutation == identity]
+    rows = [
+        matrix - np.eye(3)
+        for permutation, matrix in table.values()
+        if permutation == identity
+    ]
     return 3 - (int(np.linalg.matrix_rank(np.vstack(rows), tol=1e-6)) if rows else 0)
 
 
@@ -346,8 +400,13 @@ def _forcesCoincidence(table: _Table, nAtoms: int) -> bool:
             projector[3 * image : 3 * image + 3, 3 * atom : 3 * atom + 3] += matrix
     projector /= len(table)
 
-    generic = (projector @ np.random.default_rng(12345).normal(size=3 * nAtoms)).reshape(nAtoms, 3)
-    distances = np.linalg.norm(generic[:, None] - generic[None, :], axis=2) + np.eye(nAtoms) * 10
+    generic = (
+        projector @ np.random.default_rng(12345).normal(size=3 * nAtoms)
+    ).reshape(nAtoms, 3)
+    distances = (
+        np.linalg.norm(generic[:, None] - generic[None, :], axis=2)
+        + np.eye(nAtoms) * 10
+    )
     return bool(np.min(distances) < 1e-6)
 
 
@@ -356,10 +415,15 @@ class _Orbits:
     the sign of dihedral angles under reflections)"""
 
     def __init__(self, table: _Table):
-        self._elements = [(permutation, 1 if np.linalg.det(matrix) > 0 else -1) for permutation, matrix in table.values()]
+        self._elements = [
+            (permutation, 1 if np.linalg.det(matrix) > 0 else -1)
+            for permutation, matrix in table.values()
+        ]
         self._cache: Dict[Tuple[int, ...], Tuple[Tuple[int, ...], Set[int]]] = {}
 
-    def key(self, indices: Tuple[int, ...], value: float) -> Tuple[Tuple[int, ...], float]:
+    def key(
+        self, indices: Tuple[int, ...], value: float
+    ) -> Tuple[Tuple[int, ...], float]:
         """Identifies the orbit of a parameter together with its value as seen from the representative of the orbit"""
         if indices not in self._cache:
             images: Dict[Tuple[int, ...], Set[int]] = {}
@@ -383,9 +447,12 @@ def _symmetryConflict(spec: StructureSpec, orbits: _Orbits) -> Optional[str]:
     for constraint in spec.constraints:
         representative, value = orbits.key(constraint.indices, constraint.value)
         if representative in seen and abs(seen[representative][0] - value) > 1e-5:
-            return "The parameters %s and %s are equivalent by symmetry but have different values" % (
-                " - ".join(spec.labels[i] for i in seen[representative][1]),
-                " - ".join(spec.labels[i] for i in constraint.indices),
+            return (
+                "The parameters %s and %s are equivalent by symmetry but have different values"
+                % (
+                    " - ".join(spec.labels[i] for i in seen[representative][1]),
+                    " - ".join(spec.labels[i] for i in constraint.indices),
+                )
             )
         seen.setdefault(representative, (value, constraint.indices))
 
@@ -395,7 +462,8 @@ def _symmetryConflict(spec: StructureSpec, orbits: _Orbits) -> Optional[str]:
 def _frames(table: _Table) -> List[np.ndarray]:
     """Orientations of the coordinate frame (proper rotations) that map the symmetry group onto itself: Rotating the molecule
     in this way does not change its structure. Different assignments of the atoms to the operations that only differ by such a
-    rotation (for example, which of two mirror planes contains the atoms) give the same structure."""
+    rotation (for example, which of two mirror planes contains the atoms) give the same structure.
+    """
     matrices = [matrix for _, matrix in table.values()]
     keys = {_matrixKey(matrix) for matrix in matrices}
 
@@ -416,13 +484,22 @@ def _frames(table: _Table) -> List[np.ndarray]:
         values, vectors = np.linalg.eig(matrix)
         axis = np.real(vectors[:, int(np.argmin(np.abs(values - 1)))])
         axis = axis / np.linalg.norm(axis)
-        if not any(np.allclose(axis, other, atol=1e-6) or np.allclose(axis, -other, atol=1e-6) for other in axes):
+        if not any(
+            np.allclose(axis, other, atol=1e-6) or np.allclose(axis, -other, atol=1e-6)
+            for other in axes
+        ):
             axes.append(axis)
     for axis in axes:
-        cross = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+        cross = np.array(
+            [[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]]
+        )
         for degrees in range(_FRAME_STEP, 360, _FRAME_STEP):
             angle = math.radians(degrees)
-            candidates.append(np.eye(3) + math.sin(angle) * cross + (1 - math.cos(angle)) * (cross @ cross))
+            candidates.append(
+                np.eye(3)
+                + math.sin(angle) * cross
+                + (1 - math.cos(angle)) * (cross @ cross)
+            )
 
     frames: List[np.ndarray] = [np.eye(3)]
     for frame in candidates:
@@ -452,7 +529,8 @@ def _sameStructure(
 ) -> bool:
     """Whether the two solutions give the same structure, up to renaming atoms (that are equivalent in the bond graph) and the
     orientation of the molecule: The renaming has to turn the operations of the first solution into the operations of the
-    second (in some orientation) and the given parameters have to be tied in the same way."""
+    second (in some orientation) and the given parameters have to be tied in the same way.
+    """
     nAtoms = spec.nAtoms()
     firstPermutations = [first.table[key][0] for key in generatorKeys]
 
@@ -498,7 +576,9 @@ def _sameStructure(
                 return False
             tied = {second.orbits.key(c.indices, c.value) for c in spec.constraints}
             mapped = {
-                second.orbits.key(canonicalCoordinate(tuple(image[i] for i in c.indices)), c.value)
+                second.orbits.key(
+                    canonicalCoordinate(tuple(image[i] for i in c.indices)), c.value
+                )
                 for c in spec.constraints
             }
             return tied == mapped
@@ -527,7 +607,10 @@ def _sameStructure(
 def _describeSolution(
     solution: _Solution, names: Sequence[str], labels: Sequence[str]
 ) -> str:
-    return "; ".join("%s: %s" % (name, _describe(permutation, labels)) for name, permutation in zip(names, solution.permutations))
+    return "; ".join(
+        "%s: %s" % (name, _describe(permutation, labels))
+        for name, permutation in zip(names, solution.permutations)
+    )
 
 
 # Maximum number of inequivalent completions of the symmetry that are returned
@@ -535,7 +618,9 @@ _MAX_ALTERNATIVES = 6
 
 
 def completeSymmetry(
-    spec: StructureSpec, coordinates: Optional[np.ndarray] = None, geometry: Optional[str] = None
+    spec: StructureSpec,
+    coordinates: Optional[np.ndarray] = None,
+    geometry: Optional[str] = None,
 ) -> StructureSpec:
     """Returns the specification with the atoms of all incomplete symmetry operations inferred (see symmetryAlternatives).
     An error is raised if this is ambiguous."""
@@ -546,7 +631,11 @@ def completeSymmetry(
     return alternatives[0]
 
 
-def describeAmbiguity(spec: StructureSpec, alternatives: Sequence[StructureSpec], coordinates: Optional[np.ndarray]) -> str:
+def describeAmbiguity(
+    spec: StructureSpec,
+    alternatives: Sequence[StructureSpec],
+    coordinates: Optional[np.ndarray],
+) -> str:
     partial = [k for k, operation in enumerate(spec.symmetry) if operation.partial]
     names = [spec.symmetry[k].name for k in partial]
 
@@ -558,7 +647,9 @@ def describeAmbiguity(spec: StructureSpec, alternatives: Sequence[StructureSpec]
             for cycle in operation.cycles:
                 for position, atom in enumerate(cycle):
                     permutation[atom] = cycle[(position + 1) % len(cycle)]
-            parts.append("%s: %s" % (operation.name, _describe(permutation, spec.labels)))
+            parts.append(
+                "%s: %s" % (operation.name, _describe(permutation, spec.labels))
+            )
         return "; ".join(parts)
 
     return (
@@ -571,13 +662,19 @@ def describeAmbiguity(spec: StructureSpec, alternatives: Sequence[StructureSpec]
             describe(alternatives[0]),
             describe(alternatives[1]),
             "s" if len(partial) > 1 else "",
-            "." if coordinates is None else " or provide a starting geometry that is closer to the symmetry.",
+            (
+                "."
+                if coordinates is None
+                else " or provide a starting geometry that is closer to the symmetry."
+            ),
         )
     )
 
 
 def symmetryAlternatives(
-    spec: StructureSpec, coordinates: Optional[np.ndarray] = None, geometry: Optional[str] = None
+    spec: StructureSpec,
+    coordinates: Optional[np.ndarray] = None,
+    geometry: Optional[str] = None,
 ) -> List[StructureSpec]:
     """Returns the specifications with the atoms of all incomplete symmetry operations inferred. There is more than one
     specification only if the symmetry cannot be completed uniquely, in which case they are the possibilities that give
@@ -589,7 +686,8 @@ def symmetryAlternatives(
     completeOperation), and in addition all operations must be consistent with each other, i.e. the combinations of the
     operations must act in the same way on the atoms as the corresponding combinations of their matrices. Several possibilities
     that remain are the same if they only differ by the names of equivalent atoms and the orientation of the molecule. The
-    coordinates of a starting geometry (in the frame of the operations) are used to select one of the remaining possibilities."""
+    coordinates of a starting geometry (in the frame of the operations) are used to select one of the remaining possibilities.
+    """
     partial = [k for k, operation in enumerate(spec.symmetry) if operation.partial]
     if not partial:
         return [spec]
@@ -608,7 +706,9 @@ def symmetryAlternatives(
                     permutation[atom] = cycle[(position + 1) % len(cycle)]
             known.append((tuple(permutation), operation.matrix))
     for axis in {"planar": [2], "linear": [0, 1]}.get(geometry, []):
-        known.append((identity, np.diag([1.0 if k != axis else -1.0 for k in range(3)])))
+        known.append(
+            (identity, np.diag([1.0 if k != axis else -1.0 for k in range(3)]))
+        )
 
     candidates: List[List[Permutation]] = []
     for k in partial:
@@ -625,7 +725,9 @@ def symmetryAlternatives(
 
     # All consistent combinations; the operation with the fewest possibilities first
     order = sorted(range(len(partial)), key=lambda position: len(candidates[position]))
-    generatorMatrices = [matrix for _, matrix in known] + [spec.symmetry[k].matrix for k in partial]
+    generatorMatrices = [matrix for _, matrix in known] + [
+        spec.symmetry[k].matrix for k in partial
+    ]
     group = _MatrixGroup(generatorMatrices)
     solutions: List[_Solution] = []
     chosen: List[Optional[Permutation]] = [None] * len(partial)
@@ -645,7 +747,9 @@ def symmetryAlternatives(
         if table is None or _confinement(table, nAtoms) < minimumDimension:
             return
         if depth == len(order):
-            solutions.append(_Solution(tuple(p for p in chosen if p is not None), table))
+            solutions.append(
+                _Solution(tuple(p for p in chosen if p is not None), table)
+            )
             return
         position = order[depth]
         for permutation in candidates[position]:
@@ -668,16 +772,26 @@ def symmetryAlternatives(
             "that were given" % ", ".join(names)
         )
 
-    solutions = [solution for solution in solutions if not _forcesCoincidence(solution.table, nAtoms)]
+    solutions = [
+        solution
+        for solution in solutions
+        if not _forcesCoincidence(solution.table, nAtoms)
+    ]
     if not solutions:
         raise StructureSpecError(
             "No atom mapping for the symmetry operations %s gives a structure with different positions of all atoms; check "
             "the given atoms" % ", ".join(names)
         )
 
-    valid = [solution for solution in solutions if _symmetryConflict(spec, solution.orbits) is None]
+    valid = [
+        solution
+        for solution in solutions
+        if _symmetryConflict(spec, solution.orbits) is None
+    ]
     if not valid:
-        raise StructureSpecError(_symmetryConflict(spec, solutions[0].orbits) or "Inconsistent symmetry")
+        raise StructureSpecError(
+            _symmetryConflict(spec, solutions[0].orbits) or "Inconsistent symmetry"
+        )
     solutions = valid
 
     selected: Optional[_Solution] = None
@@ -690,11 +804,26 @@ def symmetryAlternatives(
             total = 0.0
             for position, k in enumerate(partial):
                 rotated = coordinates @ spec.symmetry[k].matrix.T
-                total += float(np.mean(np.sum((rotated - coordinates[list(solution.permutations[position])]) ** 2, axis=1)))
+                total += float(
+                    np.mean(
+                        np.sum(
+                            (
+                                rotated
+                                - coordinates[list(solution.permutations[position])]
+                            )
+                            ** 2,
+                            axis=1,
+                        )
+                    )
+                )
             costs.append(float(np.sqrt(total / len(partial))))
         ranking = np.argsort(costs, kind="stable")
         best, second = costs[ranking[0]], costs[ranking[1]]
-        if best < _GEOMETRY_ACCEPTANCE and second - best > _GEOMETRY_MARGIN and second > 2 * best:
+        if (
+            best < _GEOMETRY_ACCEPTANCE
+            and second - best > _GEOMETRY_MARGIN
+            and second > 2 * best
+        ):
             selected = solutions[int(ranking[0])]
 
     classes: List[_Solution] = [selected] if selected is not None else []
@@ -702,26 +831,40 @@ def symmetryAlternatives(
         # Solutions that give the same structure are not different alternatives
         generatorKeys = [_matrixKey(matrix) for matrix in generatorMatrices]
         frameKeys = [
-            [_matrixKey(frame @ matrix @ frame.T) for matrix in generatorMatrices] for frame in _frames(solutions[0].table)
+            [_matrixKey(frame @ matrix @ frame.T) for matrix in generatorMatrices]
+            for frame in _frames(solutions[0].table)
         ]
         neighbors: List[Set[int]] = [set() for _ in range(nAtoms)]
         for i, j in spec.bonds:
             neighbors[i].add(j)
             neighbors[j].add(i)
         signature = [
-            (spec.elements[i].atomicNumber(), len(neighbors[i]), tuple(sorted(spec.elements[j].atomicNumber() for j in neighbors[i])))
+            (
+                spec.elements[i].atomicNumber(),
+                len(neighbors[i]),
+                tuple(sorted(spec.elements[j].atomicNumber() for j in neighbors[i])),
+            )
             for i in range(nAtoms)
         ]
         for solution in solutions:
             if not any(
-                _sameStructure(representative, solution, generatorKeys, frameKeys, spec, signature, neighbors)
+                _sameStructure(
+                    representative,
+                    solution,
+                    generatorKeys,
+                    frameKeys,
+                    spec,
+                    signature,
+                    neighbors,
+                )
                 for representative in classes
             ):
                 classes.append(solution)
                 if len(classes) > _MAX_ALTERNATIVES:
                     raise StructureSpecError(
                         "The symmetry operations %s are ambiguous: more than %d different atom mappings are compatible with the "
-                        "bonds and the given atoms. Specify more atoms of the operations" % (", ".join(names), _MAX_ALTERNATIVES)
+                        "bonds and the given atoms. Specify more atoms of the operations"
+                        % (", ".join(names), _MAX_ALTERNATIVES)
                     )
 
     alternatives: List[StructureSpec] = []

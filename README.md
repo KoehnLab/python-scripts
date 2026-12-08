@@ -11,8 +11,9 @@ This repository is structured in the following way:
 - `scripts`: This directory contains Python scripts that can be executed themselves to perform specific tasks. Some of these scripts may depend on the
   `koehnlab` package, so make sure you have set it up correctly.
 - `docs`: This directory contains documentation of the more involved tools, for example the [structure builder](docs/structure_builder.md) that
-  generates XYZ files from structure parameters, and the [parameter sweeps](docs/sweep.md) that set up series of calculations with varied
-  parameters (e.g. basis sets and methods).
+  generates XYZ files from structure parameters, the [Molpro result extraction](docs/molpro_xml_extraction.md) that collects results of many
+  Molpro calculations in a table, and the [parameter sweeps](docs/sweep.md) that set up series of calculations with varied parameters (e.g.
+  basis sets and methods). See the [overview](docs/README.md) for all of them.
 - `tests`: This directory contains (unit) tests for the provided functionality. You are encouraged to write test cases for your code to ensure that it
   works correctly and future changes won't break things. See the respective [README](tests/README.md) for more information on that.
 
@@ -69,7 +70,9 @@ In order to maintain a consistent code formatting across different scripts and m
 system with which you can format your code: `black your_file.py`.
 Alternatively, you can also format entire directories of source files by giving the path to the respective directory: `black packages/`
 
-In order to bring all source files into the correct format, simply run `black .` from the root of this repository.
+In order to bring all source files into the correct format, simply run `black .` from the root of this repository. All files are formatted
+with black's default settings (there is no configuration file). This is checked automatically for every pull request (`black --check .`), so
+unformatted code will make the checks fail.
 
 
 ## Running tests
@@ -80,4 +83,8 @@ repository's root, which will run all available test cases.
 You should always run all test cases before checking in any changes that you made into git. **If the tests fail, don't check your changes in**!
 Passing tests should always be an essential requirement for checking in any changes. If there are failing tests, then you broke something with your
 changes!
+
+In addition to the tests, the code is type checked with [pyright](https://github.com/microsoft/pyright) (`pip3 install pyright`, then run
+`pyright` from the repository's root). The tests, the type check and the format check are run automatically for every pull request and must
+pass.
 

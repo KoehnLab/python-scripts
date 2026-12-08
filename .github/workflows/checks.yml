@@ -15,7 +15,7 @@ jobs:
       PYTHONPATH: '${{ github.workspace }}/packages'
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v7
       with:
         fetch-depth: 1
 
@@ -28,5 +28,12 @@ jobs:
       shell: bash
 
     - name: Type checking
-      uses: jakebailey/pyright-action@v1
+      uses: jakebailey/pyright-action@v3
+
+    - name: Format check
+      uses: psf/black@stable
+      with:
+        options: "--check --diff"
+        # Black changes its stable style once a year; pin the year so a new release does not suddenly fail CI
+        version: "~= 26.0"
 

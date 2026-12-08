@@ -69,7 +69,8 @@ def _cubic(name: str) -> List[Generator]:
 
 def pointGroupGenerators(name: str) -> List[Generator]:
     """Returns generators (name and matrix) of the point group with the given Schoenflies symbol. Supported are Cs, Ci, Cn, Cnv,
-    Cnh, Dn, Dnh, Dnd, S2n, T, Td, Th, O, Oh, I and Ih (with n being a number). Raises a ValueError for unknown groups."""
+    Cnh, Dn, Dnh, Dnd, S2n, T, Td, Th, O, Oh, I and Ih (with n being a number). Raises a ValueError for unknown groups.
+    """
     if name == "Cs":
         return [_sigma(_Z, "z")]
     if name == "Ci":
@@ -94,7 +95,11 @@ def pointGroupGenerators(name: str) -> List[Generator]:
         if family == "D" and n >= 2 and suffix == "d":
             # The dihedral mirror planes contain the z axis and bisect the C2 axes
             normal = _unit(-math.sin(math.pi / (2 * n)), math.cos(math.pi / (2 * n)), 0)
-            return [_C(n, _Z), _C(2, _X, "x"), ("sigma(dihedral)", reflectionMatrix(normal))]
+            return [
+                _C(n, _Z),
+                _C(2, _X, "x"),
+                ("sigma(dihedral)", reflectionMatrix(normal)),
+            ]
         if family == "S" and n >= 4 and n % 2 == 0 and suffix == "":
             return [
                 (
@@ -104,7 +109,8 @@ def pointGroupGenerators(name: str) -> List[Generator]:
             ]
 
     raise ValueError(
-        "Unknown point group '%s' (supported: Cs, Ci, Cn, Cnv, Cnh, Dn, Dnh, Dnd, S2n, T, Td, Th, O, Oh, I, Ih)" % name
+        "Unknown point group '%s' (supported: Cs, Ci, Cn, Cnv, Cnh, Dn, Dnh, Dnd, S2n, T, Td, Th, O, Oh, I, Ih)"
+        % name
     )
 
 
@@ -139,7 +145,13 @@ def _axisFrames() -> List[np.ndarray]:
             if np.linalg.det(frame) > 0:
                 frames.append(frame)
 
-    return sorted(frames, key=lambda frame: (3 - int(np.sum(np.diag(frame) > 0.5)), -int(np.sum(np.diag(frame)))))
+    return sorted(
+        frames,
+        key=lambda frame: (
+            3 - int(np.sum(np.diag(frame) > 0.5)),
+            -int(np.sum(np.diag(frame))),
+        ),
+    )
 
 
 def _relabel(name: str, frame: np.ndarray) -> str:
@@ -151,7 +163,9 @@ def _relabel(name: str, frame: np.ndarray) -> str:
     return "%s(%s)" % (match.group(1), "xyz"[int(np.argmax(np.abs(image)))])
 
 
-def adaptedPointGroupGenerators(name: str, operations: List[np.ndarray]) -> List[Generator]:
+def adaptedPointGroupGenerators(
+    name: str, operations: List[np.ndarray]
+) -> List[Generator]:
     """Like pointGroupGenerators, but the canonical frame is rotated (by a permutation of the axes) such that all the given
     operation matrices are elements of the group. For example, for C2v with the operation C2(x) the principal axis becomes x.
     If there is no such frame (or no operation is given), the canonical frame is used. If several frames are possible, the
@@ -162,7 +176,10 @@ def adaptedPointGroupGenerators(name: str, operations: List[np.ndarray]) -> List
         return generators
 
     for frame in _axisFrames():
-        rotated = [(_relabel(label, frame), frame @ matrix @ frame.T) for label, matrix in generators]
+        rotated = [
+            (_relabel(label, frame), frame @ matrix @ frame.T)
+            for label, matrix in generators
+        ]
         elements = _elements(rotated)
         if all(_matrixKey(m) in elements for m in nontrivial):
             return rotated

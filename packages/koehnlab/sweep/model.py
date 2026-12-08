@@ -8,19 +8,34 @@ from typing import Any, Dict, List, Optional
 BUILTIN_KEYS = ("case_dir", "case_index", "input_file", "basename")
 
 # Parameters with these names are the resources of a case for the job submission (they are mapped to the options of qjob submit)
-RESOURCE_OPTIONS = {"cores": "-n", "nodes": "-N", "mem_per_core": "-m", "walltime": "-t", "queue": "-q", "disk": "--disk"}
+RESOURCE_OPTIONS = {
+    "cores": "-n",
+    "nodes": "-N",
+    "mem_per_core": "-m",
+    "walltime": "-t",
+    "queue": "-q",
+    "disk": "--disk",
+}
 
 KEY_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 
 def is_valid_key(key: Any) -> bool:
-    return isinstance(key, str) and KEY_PATTERN.match(key) is not None and key not in BUILTIN_KEYS
+    return (
+        isinstance(key, str)
+        and KEY_PATTERN.match(key) is not None
+        and key not in BUILTIN_KEYS
+    )
 
 
 def is_valid_name(name: Any) -> bool:
     """Names end up in directory names, so only a conservative set of characters is allowed (and not '.' or '..')"""
-    return isinstance(name, str) and NAME_PATTERN.match(name) is not None and name.strip(".") != ""
+    return (
+        isinstance(name, str)
+        and NAME_PATTERN.match(name) is not None
+        and name.strip(".") != ""
+    )
 
 
 @dataclass
@@ -37,7 +52,8 @@ class Choice:
 class Axis:
     """A varied quantity. If `when` is given, the axis only applies to the cases matching these conditions (see `matches`).
     `inactive` are the names of choices that are left out for now. An axis that is not `active` is not varied: only its first
-    (active) choice is used. The names of the cases are not affected by any of this, so the left out cases can be added later"""
+    (active) choice is used. The names of the cases are not affected by any of this, so the left out cases can be added later
+    """
 
     key: str
     choices: List[Choice]
@@ -64,7 +80,9 @@ class ExplicitCase:
 class Sweep:
     axes: List[Axis] = field(default_factory=list)
     exclude: List[Dict[str, Any]] = field(default_factory=list)
-    include: List[ExplicitCase] = field(default_factory=list)  # explicit cases, added to the generated ones
+    include: List[ExplicitCase] = field(
+        default_factory=list
+    )  # explicit cases, added to the generated ones
     # Declarative definitions of derived quantities (validated by derived.validate_derived), evaluated in order
     derived: Dict[str, Any] = field(default_factory=dict)
 
@@ -85,7 +103,9 @@ class Case:
         return "_".join(self.names)
 
 
-def candidates(parameters: Dict[str, Any], labels: Dict[str, str], key: str) -> List[Any]:
+def candidates(
+    parameters: Dict[str, Any], labels: Dict[str, str], key: str
+) -> List[Any]:
     """The things a condition on `key` can be compared to: the name of the choice and the value, also as string"""
     result: List[Any] = []
     if key in labels:
@@ -96,9 +116,12 @@ def candidates(parameters: Dict[str, Any], labels: Dict[str, str], key: str) -> 
     return result
 
 
-def matches(parameters: Dict[str, Any], labels: Dict[str, str], conditions: Dict[str, Any]) -> bool:
+def matches(
+    parameters: Dict[str, Any], labels: Dict[str, str], conditions: Dict[str, Any]
+) -> bool:
     """Whether all conditions hold. A condition is `key: allowed` where allowed is a single value or a list of values (any of them).
-    It is fulfilled if the name or the value of the parameter `key` equals one of them"""
+    It is fulfilled if the name or the value of the parameter `key` equals one of them
+    """
     for key, allowed in conditions.items():
         allowed_values = allowed if isinstance(allowed, list) else [allowed]
         found = candidates(parameters, labels, key)

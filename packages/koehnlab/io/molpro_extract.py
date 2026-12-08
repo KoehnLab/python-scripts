@@ -48,25 +48,40 @@ class ExtractionSpec:
 
     def __post_init__(self):
         try:
-            self._path_regex = re.compile(self.label_from_path) if self.label_from_path else None
-            self._input_regex = re.compile(self.label_from_input, re.MULTILINE) if self.label_from_input else None
+            self._path_regex = (
+                re.compile(self.label_from_path) if self.label_from_path else None
+            )
+            self._input_regex = (
+                re.compile(self.label_from_input, re.MULTILINE)
+                if self.label_from_input
+                else None
+            )
         except re.error as e:
             raise ValueError("Invalid regular expression for the label: %s" % e) from e
         if self.nested_steps not in NESTED_STEP_MODES:
-            raise ValueError("nested_steps must be one of %s, got '%s'" % (", ".join(NESTED_STEP_MODES), self.nested_steps))
+            raise ValueError(
+                "nested_steps must be one of %s, got '%s'"
+                % (", ".join(NESTED_STEP_MODES), self.nested_steps)
+            )
 
 
 def _wanted_step(record: Record, spec: ExtractionSpec) -> bool:
     if record.parent_command is None:
         return True
-    return spec.nested_steps == "all" or (spec.nested_steps == "last" and record.last_nested)
+    return spec.nested_steps == "all" or (
+        spec.nested_steps == "last" and record.last_nested
+    )
 
 
 def _dispersion_labels(records: Iterable[Record]) -> dict:
     """Maps (job_index, step_index) to the label of the dispersion correction (e.g. 'D4' from 'PBE D4') of that step"""
     labels: dict = {}
     for record in records:
-        if record.property.lower() == DISPERSION_PROPERTY and record.method and " " in record.method.strip():
+        if (
+            record.property.lower() == DISPERSION_PROPERTY
+            and record.method
+            and " " in record.method.strip()
+        ):
             labels[(record.job_index, record.step_index)] = record.method.split()[-1]
     return labels
 
@@ -82,11 +97,17 @@ def _regex_match(regex: Optional[re.Pattern], text: str) -> Optional[str]:
 
 
 def _label(spec: ExtractionSpec, path: str, input_text: str) -> Optional[str]:
-    parts = [spec.label or None, _regex_match(spec._path_regex, path), _regex_match(spec._input_regex, input_text)]
+    parts = [
+        spec.label or None,
+        _regex_match(spec._path_regex, path),
+        _regex_match(spec._input_regex, input_text),
+    ]
     return " | ".join(p for p in parts if p) or None
 
 
-def select_records(result: ParseResult, spec: ExtractionSpec = ExtractionSpec()) -> list:
+def select_records(
+    result: ParseResult, spec: ExtractionSpec = ExtractionSpec()
+) -> list:
     """Returns the records of the parse result that match the spec, with the normalizations of the spec applied.
 
     The records of the parse result are not modified.
@@ -94,7 +115,9 @@ def select_records(result: ParseResult, spec: ExtractionSpec = ExtractionSpec())
     wanted = None if spec.properties is None else {p.lower() for p in spec.properties}
     dispersion = _dispersion_labels(result.records) if spec.merge_dispersion else {}
 
-    labels = {job: _label(spec, result.path, text) for job, text in result.inputs.items()}
+    labels = {
+        job: _label(spec, result.path, text) for job, text in result.inputs.items()
+    }
     default_label = _label(spec, result.path, "")
 
     selected = []

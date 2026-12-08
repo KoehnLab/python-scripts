@@ -10,7 +10,9 @@ from koehnlab.sweep.hooks import load_hooks
 
 class TestSweepTemplate(unittest.TestCase):
     def test_replaces_known_placeholders(self):
-        text, unknown = render("basis={{ basis }}\n{{scf}}\n{{  basis  }}", {"basis": "cc-pVDZ", "scf": 3})
+        text, unknown = render(
+            "basis={{ basis }}\n{{scf}}\n{{  basis  }}", {"basis": "cc-pVDZ", "scf": 3}
+        )
         self.assertEqual(text, "basis=cc-pVDZ\n3\ncc-pVDZ")
         self.assertEqual(unknown, [])
 
@@ -36,8 +38,15 @@ class TestSweepTemplate(unittest.TestCase):
         self.assertEqual(unknown, ["P"])
 
     def test_invalid_placeholders(self):
-        self.assertEqual(invalid_placeholders("{{ a }} {{ my key }} {{}} {{ 1x }} {{ my key }} {{ a-b }}"), ["{{ my key }}", "{{}}", "{{ 1x }}", "{{ a-b }}"])
-        self.assertEqual(invalid_placeholders("{{ a }} {{b}} {c} {{ d \n }}"), [])  # braces spanning lines are not considered
+        self.assertEqual(
+            invalid_placeholders(
+                "{{ a }} {{ my key }} {{}} {{ 1x }} {{ my key }} {{ a-b }}"
+            ),
+            ["{{ my key }}", "{{}}", "{{ 1x }}", "{{ a-b }}"],
+        )
+        self.assertEqual(
+            invalid_placeholders("{{ a }} {{b}} {c} {{ d \n }}"), []
+        )  # braces spanning lines are not considered
 
     def test_placeholders(self):
         self.assertEqual(placeholders("{{a}} {{ b }} {c} {{a}}"), {"a", "b"})
@@ -57,7 +66,11 @@ class TestSweepHooks(unittest.TestCase):
         return path
 
     def test_loads_functions(self):
-        hooks, problems = load_hooks(self.write("def derive(p):\n    return {'x': 1}\n\ndef exclude(p):\n    return True\n"))
+        hooks, problems = load_hooks(
+            self.write(
+                "def derive(p):\n    return {'x': 1}\n\ndef exclude(p):\n    return True\n"
+            )
+        )
         self.assertEqual(problems, [])
         assert hooks.derive is not None and hooks.exclude is not None
         self.assertEqual(hooks.derive({}), {"x": 1})

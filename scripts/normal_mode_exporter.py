@@ -10,7 +10,6 @@ import os
 import re
 from dataclasses import dataclass, field
 
-
 # From https://physics.nist.gov/cgi-bin/cuu/Value?bohrrada0
 bohrToAng = 0.529177210903
 

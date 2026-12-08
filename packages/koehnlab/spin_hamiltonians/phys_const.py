@@ -1,7 +1,7 @@
 # some physical constants:
 
 # electron g factor
-ge = 2.00231930436256 
+ge = 2.00231930436256
 # Boltzmann constant in cm^-1/K
 kBcm = 0.695034800381
 # atomic units to cm^-1   Eh/(h*c*100)
@@ -13,9 +13,9 @@ au2T = 470103.513518
 # Bohr magneton in cm-1/T mB/(h*c*100)
 muBcm = 0.466864477756
 # Nuclear magneton in cm-1/T
-muNcm = 0.000254262341353 
+muNcm = 0.000254262341353
 # Nuclear magneton in Bohr magnetons:
-muNbohr = muNcm/muBcm
+muNbohr = muNcm / muBcm
 # conversion of chi (finite diff): 0.1 * mB * NA
 ChiCGS = 0.5584939410
 # conversion of chi (van Vleck): 0.1 * mB * mB * NA / kB

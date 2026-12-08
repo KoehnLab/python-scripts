@@ -27,7 +27,9 @@ def load_hooks(path: str) -> Tuple[Hooks, List[str]]:
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
     except Exception as e:  # the file is user code, anything can happen
-        return hooks, ["Cannot load the hook file '%s': %s: %s" % (path, type(e).__name__, e)]
+        return hooks, [
+            "Cannot load the hook file '%s': %s: %s" % (path, type(e).__name__, e)
+        ]
 
     problems: List[str] = []
     for name in ("derive", "exclude"):
@@ -35,7 +37,9 @@ def load_hooks(path: str) -> Tuple[Hooks, List[str]]:
         if function is None:
             continue
         if not callable(function):
-            problems.append("'%s' in the hook file '%s' is not a function" % (name, path))
+            problems.append(
+                "'%s' in the hook file '%s' is not a function" % (name, path)
+            )
         else:
             setattr(hooks, name, function)
     return hooks, problems

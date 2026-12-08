@@ -12,9 +12,12 @@ DEGENERACY_TOLERANCE: float = 1e-4
 POSITION_TOLERANCE: float = 1e-3
 
 
-def _signFixed(axis: np.ndarray, coordinates: np.ndarray, tolerance: float) -> Optional[np.ndarray]:
+def _signFixed(
+    axis: np.ndarray, coordinates: np.ndarray, tolerance: float
+) -> Optional[np.ndarray]:
     """Returns the given axis (or its negative) such that the first atom, whose position has a non-negligible
-    component along the axis, has a positive coordinate along the axis. Returns None if there is no such atom."""
+    component along the axis, has a positive coordinate along the axis. Returns None if there is no such atom.
+    """
     for projection in coordinates @ axis:
         if abs(projection) > tolerance:
             return axis if projection > 0 else -axis
@@ -45,7 +48,9 @@ def _arbitraryPerpendicular(axis: np.ndarray) -> np.ndarray:
     return perpendicular / np.linalg.norm(perpendicular)
 
 
-def _linearAxes(axis: np.ndarray, coordinates: np.ndarray, tolerance: float) -> np.ndarray:
+def _linearAxes(
+    axis: np.ndarray, coordinates: np.ndarray, tolerance: float
+) -> np.ndarray:
     """Axes for a linear molecule: z is the molecular axis"""
     z = _signFixed(axis, coordinates, tolerance)
     z = axis if z is None else z

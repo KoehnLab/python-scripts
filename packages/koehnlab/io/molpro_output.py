@@ -44,8 +44,12 @@ class OutputSegment:
 _BANNER = "PROGRAM SYSTEM MOLPRO"
 _TIMING_REGEX = re.compile(r"^\s*PROGRAMS\s+\*\s+TOTAL\s+(\S+)")
 _HEADER_REGEX = re.compile(r"^1?\s*(?:PROGRAM|Program) \* (.+)")
-_NUCLEAR_CHARGE_REGEX = re.compile(r"^\s*(?:NUCLEAR CHARGE|Nuclear charge):\s+(\d+)\s*$")
-_CHARGE_SETTING_REGEX = re.compile(r"^\s*(?:SETTING\s+)?CHARGE\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[DE][-+]?\d+)?)(?:\s|$)")
+_NUCLEAR_CHARGE_REGEX = re.compile(
+    r"^\s*(?:NUCLEAR CHARGE|Nuclear charge):\s+(\d+)\s*$"
+)
+_CHARGE_SETTING_REGEX = re.compile(
+    r"^\s*(?:SETTING\s+)?CHARGE\s*=\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[DE][-+]?\d+)?)(?:\s|$)"
+)
 # Hartree-Fock and Kohn-Sham programs
 _SCF_REGEXES = (
     re.compile(r"^\s*NELEC=\s*(\d+)\s+SYM="),
@@ -56,11 +60,27 @@ _TOTAL_REGEXES = (
     re.compile(r"^\s*Number of electrons:\s+(\d+)\s*$"),
     re.compile(r"^\s*electrons\s*=\s*(\d+)\s*$"),
 )
-_ORBITAL_REGEX = re.compile(r"^\s*Number of (frozen core|core|closed-shell|open-shell|active)\s+orbitals:\s+(\d+)")
+_ORBITAL_REGEX = re.compile(
+    r"^\s*Number of (frozen core|core|closed-shell|open-shell|active)\s+orbitals:\s+(\d+)"
+)
 # Numbers of orbitals followed by their distribution over the irreps
-_IRREP_ORBITALS_REGEX = re.compile(r"^\s*Number of (frozen core|core|closed-shell|inactive|active)\s+orbitals:\s+\d+\s*\(([\d\s]+)\)")
+_IRREP_ORBITALS_REGEX = re.compile(
+    r"^\s*Number of (frozen core|core|closed-shell|inactive|active)\s+orbitals:\s+\d+\s*\(([\d\s]+)\)"
+)
 # First word of the headers of multireference programs. Others print active orbitals as well, e.g. open-shell CCSD or AVAS
-_MULTIREFERENCE_PROGRAMS = ("MULTI", "CI", "CIC", "MRCI", "RS2", "RS2C", "CASPT2", "PNO-CASPT2", "NEVPT", "NEVPT2", "CMRCC")
+_MULTIREFERENCE_PROGRAMS = (
+    "MULTI",
+    "CI",
+    "CIC",
+    "MRCI",
+    "RS2",
+    "RS2C",
+    "CASPT2",
+    "PNO-CASPT2",
+    "NEVPT",
+    "NEVPT2",
+    "CMRCC",
+)
 _ACTIVE_ELECTRONS_REGEX = re.compile(r"^\s*Number of active electrons:\s+(\d+)")
 
 
@@ -106,7 +126,9 @@ class _SegmentData:
                     return
         match = _IRREP_ORBITALS_REGEX.match(line)
         if match:
-            self.irrep_orbitals.setdefault(match.group(1), tuple(int(n) for n in match.group(2).split()))
+            self.irrep_orbitals.setdefault(
+                match.group(1), tuple(int(n) for n in match.group(2).split())
+            )
         match = _ORBITAL_REGEX.match(line)
         if match:
             self.orbitals.setdefault(match.group(1), set()).add(int(match.group(2)))
@@ -126,25 +148,43 @@ class _SegmentData:
         if self._program_is("MULTI "):
             # The closed-shell orbitals of MULTI include the core orbitals, except for frozen ones, which are listed separately
             frozen = self.orbitals.get("frozen core", {0})
-            return {2 * (f + c) + a for f in frozen for c in closed for a in self.active_electrons}
+            return {
+                2 * (f + c) + a
+                for f in frozen
+                for c in closed
+                for a in self.active_electrons
+            }
         if self._program_is("CCSD", "MP2"):
             # Here they do not. The line about core orbitals is omitted if there are none
             core = self.orbitals.get("core", {0})
-            singly = self.orbitals.get("open-shell", set()) | self.orbitals.get("active", set())
-            return {2 * (n + c) + s for n in core for c in closed for s in (singly or {0})}
+            singly = self.orbitals.get("open-shell", set()) | self.orbitals.get(
+                "active", set()
+            )
+            return {
+                2 * (n + c) + s for n in core for c in closed for s in (singly or {0})
+            }
         return set()
-
 
     def active_space(self) -> Optional[ActiveSpace]:
         """The active space of a multireference program, None for other programs or if there are no active orbitals"""
         programs = [header.split()[0] for header in self.headers if header.split()]
         active = self.irrep_orbitals.get("active")
-        if active is None or not sum(active) or not any(p in _MULTIREFERENCE_PROGRAMS for p in programs):
+        if (
+            active is None
+            or not sum(active)
+            or not any(p in _MULTIREFERENCE_PROGRAMS for p in programs)
+        ):
             return None
         multi = "MULTI" in programs
         # MULTI lists frozen core orbitals in addition to the closed-shell ones, the other programs core orbitals
-        kinds = ("frozen core", "closed-shell") if multi else ("core", "closed-shell", "inactive")
-        counts = [self.irrep_orbitals[kind] for kind in kinds if kind in self.irrep_orbitals]
+        kinds = (
+            ("frozen core", "closed-shell")
+            if multi
+            else ("core", "closed-shell", "inactive")
+        )
+        counts = [
+            self.irrep_orbitals[kind] for kind in kinds if kind in self.irrep_orbitals
+        ]
         if any(len(c) != len(active) for c in counts):
             return None
         inactive = tuple(sum(c[i] for c in counts) for i in range(len(active)))
@@ -158,7 +198,12 @@ class _SegmentData:
             number = None
         # MULTI always prints the number of active electrons, such that it is never to be taken from another step
         ambiguous = number is None and (multi or bool(electrons))
-        return ActiveSpace(active_occ=active, inactive_occ=inactive, electrons=number, ambiguous=ambiguous)
+        return ActiveSpace(
+            active_occ=active,
+            inactive_occ=inactive,
+            electrons=number,
+            ambiguous=ambiguous,
+        )
 
 
 def parse_molpro_output(path: str) -> list:
@@ -227,7 +272,9 @@ def read_output_input(path: str) -> Optional[str]:
                     return None
                 else:
                     include = _INCLUDE_REGEX.match(line)
-                    lines.append("include %s" % include.group(1) if include else line.strip())
+                    lines.append(
+                        "include %s" % include.group(1) if include else line.strip()
+                    )
     except OSError:
         return None
     return None
