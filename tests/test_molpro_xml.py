@@ -58,6 +58,30 @@ TWO_GEOMETRIES_XML = """<?xml version="1.0"?>
 """
 
 
+# Trimmed from a Molpro 2026.2 job: the CASSCF step has its geometry only inside Molpro's molecule element
+WRAPPED_GEOMETRY_XML = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output" xmlns:cml="http://www.xml-cml.org/schema">
+ <job>
+  <jobstep command="CASSCF" commandset="MULTI">
+   <property name="Energy" method="MCSCF" principal="true" stateSymmetry="4" stateNumber="1" stateMultiplicity="2" value="-116.459737356564"/>
+   <molecule id="M4C798D6" method="CASSCF">
+    <cml:molecule id="M4C798D6" spinMultiplicity="2">
+     <cml:symmetry pointGroup="C2v" irreducibleRepresentation="4"/>
+     <cml:atomArray>
+      <cml:atom id="a1" elementType="C" x3="0.0" y3="0.0" z3="0.439486"/>
+      <cml:atom id="a2" elementType="H" x3="0.0" y3="0.0" z3="1.521633"/>
+     </cml:atomArray>
+    </cml:molecule>
+   </molecule>
+  </jobstep>
+  <jobstep command="CMRCC" commandset="CMRCC">
+   <property name="Energy" method="MRCC2" principal="true" stateSymmetry="4" stateNumber="1" stateMultiplicity="2" value="-116.884997099324"/>
+  </jobstep>
+ </job>
+</molpro>
+"""
+
+
 class TestMolproXmlParser(unittest.TestCase):
     def setUp(self):
         self.result = parse_molpro_xml(os.path.join(data_dir, "multi_step.xml"))
@@ -286,6 +310,20 @@ class TestMoleculeNaming(unittest.TestCase):
         self.assertEqual(
             xyz_names_from_input("geometry={O;H,O,1.0}\ngeometry=foo.zmat"), []
         )
+
+    def test_geometry_inside_molpro_molecule_element(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "wrapped.xml")
+            with open(path, "w") as file:
+                file.write(WRAPPED_GEOMETRY_XML)
+            result = parse_molpro_xml(path)
+        name_molecules(result)
+
+        # The CMRCC step has no geometry of its own and inherits that of the CASSCF step
+        self.assertEqual([r.command for r in result.records], ["CASSCF", "CMRCC"])
+        for record in result.records:
+            self.assertEqual(record.molecular_formula, "CH")
+            self.assertEqual(record.point_group, "C2v")
 
     def test_charge_suffix(self):
         self.assertEqual(

@@ -181,22 +181,31 @@ def _step_elements(job):
             yield step, None, False
 
 
+def _cml_molecule_of_step(step):
+    """CML molecule with the geometry of a step (None if it has none)"""
+    molecule = step.find(_q("molecule", CML_NS))
+    if molecule is None:
+        # Some steps (e.g. CASSCF in Molpro 2026.2) only have it inside Molpro's own molecule element
+        molecule = step.find("%s/%s" % (_q("molecule"), _q("molecule", CML_NS)))
+    return molecule
+
+
+def _atoms_of_step(step) -> list:
+    molecule = _cml_molecule_of_step(step)
+    if molecule is None:
+        return []
+    return molecule.findall("%s/%s" % (_q("atomArray", CML_NS), _q("atom", CML_NS)))
+
+
 def _elements_of_step(step) -> tuple:
-    atoms = step.findall(
-        "%s/%s/%s"
-        % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS))
-    )
-    return tuple(a.get("elementType") for a in atoms)
+    return tuple(a.get("elementType") for a in _atoms_of_step(step))
 
 
 def _coordinates_of_step(step) -> tuple:
     """Element symbols and raw coordinate strings of the geometry of a step (empty if it has none)"""
-    atoms = step.findall(
-        "%s/%s/%s"
-        % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS))
-    )
     return tuple(
-        (a.get("elementType"), a.get("x3"), a.get("y3"), a.get("z3")) for a in atoms
+        (a.get("elementType"), a.get("x3"), a.get("y3"), a.get("z3"))
+        for a in _atoms_of_step(step)
     )
 
 
@@ -224,7 +233,8 @@ def _point_group_name(name: str) -> str:
 
 
 def _point_group_of_step(step) -> Optional[str]:
-    symmetry = step.find("%s/%s" % (_q("molecule", CML_NS), _q("symmetry", CML_NS)))
+    molecule = _cml_molecule_of_step(step)
+    symmetry = None if molecule is None else molecule.find(_q("symmetry", CML_NS))
     if symmetry is not None and symmetry.get("pointGroup"):
         return _point_group_name(symmetry.get("pointGroup"))
     return None
