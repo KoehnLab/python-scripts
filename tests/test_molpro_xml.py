@@ -11,6 +11,7 @@ from koehnlab.io.molpro_xml import (
     find_input_file,
     hill_formula,
     xyz_names_from_input,
+    xyz_sequence_from_input,
     charge_suffix,
     name_molecules,
     ParseResult,
@@ -19,6 +20,42 @@ from koehnlab.io.molpro_xml import (
 
 script_dir: str = os.path.dirname(os.path.realpath(__file__))
 data_dir: str = os.path.join(script_dir, "data", "molpro_xml")
+
+
+# Trimmed from a Molpro job: singlet and triplet geometry of one molecule (same formula)
+TWO_GEOMETRIES_XML = """<?xml version="1.0"?>
+<molpro xmlns="http://www.molpro.net/schema/molpro-output"
+  xmlns:cml="http://www.xml-cml.org/schema" xmlns:stm="http://www.xml-cml.org/schema" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+ <job>
+  <jobstep command="DF-CASSCF" commandset="MULTI">
+   <cml:molecule>
+    <cml:atomArray>
+     <cml:atom id="a1" elementType="C" x3="0.0" y3="0.0" z3="0.0"/>
+     <cml:atom id="a2" elementType="H" x3="0.0" y3="0.0" z3="1.1"/>
+    </cml:atomArray>
+   </cml:molecule>
+   <property name="Energy" method="CASSCF" principal="true" stateSymmetry="1" stateNumber="1" stateMultiplicity="1" value="-38.0"/>
+   <summary method="DF-CASSCF" basis="cc-pVDZ" overall_method="DF-CASSCF/cc-pVDZ"/>
+  </jobstep>
+  <jobstep command="DF-CASSCF" commandset="MULTI">
+   <cml:molecule>
+    <cml:atomArray>
+     <cml:atom id="a1" elementType="C" x3="0.0" y3="0.0" z3="0.0"/>
+     <cml:atom id="a2" elementType="H" x3="0.0" y3="0.0" z3="1.2"/>
+    </cml:atomArray>
+   </cml:molecule>
+   <property name="Energy" method="CASSCF" principal="true" stateSymmetry="1" stateNumber="1" stateMultiplicity="3" value="-37.9"/>
+   <summary method="DF-CASSCF" basis="cc-pVDZ" overall_method="DF-CASSCF/cc-pVDZ"/>
+  </jobstep>
+  <input>
+   <p>geometry=diphenylcarbene_singlet.xyz</p>
+   <p>{df-casscf}</p>
+   <p>geometry=diphenylcarbene_triplet.xyz</p>
+   <p>{df-casscf}</p>
+  </input>
+ </job>
+</molpro>
+"""
 
 
 class TestMolproXmlParser(unittest.TestCase):
@@ -299,6 +336,51 @@ class TestMoleculeNaming(unittest.TestCase):
         name_molecules(result)
         self.assertEqual([r.molecule for r in records], ["water", "water", "co2"])
         self.assertEqual([r.molecular_formula for r in records], ["H2O", "H2O", "CO2"])
+
+    def test_same_formula_geometries_get_their_own_names(self):
+        # Singlet and triplet geometry of one molecule: same formula, different coordinates
+        atoms = ("C", "H", "H")
+        records = [
+            _record(elements=atoms),
+            _record(elements=atoms),
+            _record(elements=atoms),
+            _record(elements=atoms),
+        ]
+        for record, index in zip(records, (0, 0, 1, 1)):
+            record.geometry_index = index
+        result = ParseResult(
+            path="a.xml",
+            inputs={0: "geometry=s.xyz\n{casscf}\ngeometry=t.xyz\n{casscf}"},
+            records=records,
+        )
+        name_molecules(result)
+        self.assertEqual([r.molecule for r in records], ["s", "s", "t", "t"])
+
+    def test_repeated_geometry_file_is_one_geometry(self):
+        self.assertEqual(
+            xyz_sequence_from_input("geometry=a.xyz\ngeometry=a.xyz\ngeometry=b.xyz"),
+            ["a", "b"],
+        )
+        self.assertEqual(
+            xyz_sequence_from_input("geometry=a.xyz\ngeometry=b.xyz\ngeometry=a.xyz"),
+            ["a", "b", "a"],
+        )
+
+    def test_geometry_index_follows_coordinate_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "two_geometries.xml")
+            with open(path, "w") as f:
+                f.write(TWO_GEOMETRIES_XML)
+            result = parse_molpro_xml(path)
+        self.assertEqual(
+            [r.geometry_index for r in result.records],
+            sorted(r.geometry_index for r in result.records),
+        )
+        name_molecules(result)
+        self.assertEqual(
+            {r.molecule for r in result.records},
+            {"diphenylcarbene_singlet", "diphenylcarbene_triplet"},
+        )
 
     def test_ambiguous_xyz_names_give_no_name(self):
         records = [_record(elements=("O", "H", "H"))]

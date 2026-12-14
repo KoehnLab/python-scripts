@@ -58,6 +58,8 @@ class Record:
     functional: Optional[str]
     # Chemical elements of the geometry that is active in this step (inherited from earlier steps if the step has none)
     elements: tuple = ()
+    # Number of geometry changes in the job before this step (consecutive steps on the same coordinates share the number)
+    geometry_index: int = 0
     # "<Type>: <message>" for all <error> elements of the step
     messages: tuple = ()
     errored: bool = False
@@ -185,6 +187,17 @@ def _elements_of_step(step) -> tuple:
         % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS))
     )
     return tuple(a.get("elementType") for a in atoms)
+
+
+def _coordinates_of_step(step) -> tuple:
+    """Element symbols and raw coordinate strings of the geometry of a step (empty if it has none)"""
+    atoms = step.findall(
+        "%s/%s/%s"
+        % (_q("molecule", CML_NS), _q("atomArray", CML_NS), _q("atom", CML_NS))
+    )
+    return tuple(
+        (a.get("elementType"), a.get("x3"), a.get("y3"), a.get("z3")) for a in atoms
+    )
 
 
 # Irreps of the abelian point groups in the order in which Molpro numbers them. Only used if the XML file lacks the table
@@ -641,6 +654,8 @@ def parse_molpro_xml(path: str) -> ParseResult:
         basis_set = None
         functional = None
         elements: tuple = ()
+        coordinates: tuple = ()
+        geometry_index = 0
         irrep_tables = _irrep_tables_of_job(job)
         point_group = next((pg for pg in irrep_tables if pg is not None), None)
         for step, parent_command, last_nested in _step_elements(job):
@@ -649,6 +664,11 @@ def parse_molpro_xml(path: str) -> ParseResult:
             step_elements = _elements_of_step(step)
             if step_elements:
                 elements = step_elements
+            step_coordinates = _coordinates_of_step(step)
+            if step_coordinates:
+                if coordinates and step_coordinates != coordinates:
+                    geometry_index += 1
+                coordinates = step_coordinates
             point_group = _point_group_of_step(step) or point_group
             summary = step.find(_q("summary"))
             if summary is not None:
@@ -725,6 +745,7 @@ def parse_molpro_xml(path: str) -> ParseResult:
                         basis_set=basis_set,
                         functional=functional,
                         elements=elements,
+                        geometry_index=geometry_index,
                         messages=messages,
                         errored=errored,
                         date=job_date,
@@ -769,6 +790,16 @@ def hill_formula(elements) -> str:
 _GEOMETRY_REGEX = re.compile(r"\bgeom(?:etry)?\s*=\s*([^\s,;{}]+)", re.IGNORECASE)
 
 
+def xyz_sequence_from_input(input_text: str) -> list:
+    """Names of the XYZ files referenced by geometry=... in the input in order, without immediate repetitions"""
+    names: list = []
+    for match in _GEOMETRY_REGEX.finditer(input_text):
+        base = os.path.basename(match.group(1))
+        if base.lower().endswith(".xyz") and (not names or names[-1] != base[:-4]):
+            names.append(base[:-4])
+    return names
+
+
 def xyz_names_from_input(input_text: str) -> list:
     """Names (basename without extension) of all distinct XYZ files referenced by geometry=... in the input, in order"""
     names: list = []
@@ -793,8 +824,10 @@ def name_molecules(result: ParseResult) -> None:
     The molecular formula is the Hill formula of the geometry followed by the charge, if there is one (e.g. 'C3H5+').
 
     The molecule name is the name of the XYZ file given in the input via geometry=<file>.xyz. If the input references several
-    files, they are assigned to the distinct formulas (disregarding charges) in the order in which these occur in the job steps,
-    provided that the numbers match. Otherwise this would be ambiguous and, as without any XYZ file, the name is None.
+    files, they are assigned in order to the successive geometries (coordinates) of the job steps, which also distinguishes
+    molecules with the same formula (e.g. singlet and triplet geometry). If the numbers do not match, they are assigned to the
+    distinct formulas (disregarding charges) in the order in which these occur in the job steps, provided that these numbers
+    match. Otherwise this would be ambiguous and, as without any XYZ file, the name is None.
     """
     for job_index in sorted({r.job_index for r in result.records}):
         job_records = [r for r in result.records if r.job_index == job_index]
@@ -803,6 +836,14 @@ def name_molecules(result: ParseResult) -> None:
         ]
         distinct = list(dict.fromkeys(f for f in formulas if f is not None))
         xyz_names = xyz_names_from_input(result.inputs.get(job_index, ""))
+
+        geometry_indices = list(
+            dict.fromkeys(r.geometry_index for r, f in zip(job_records, formulas) if f)
+        )
+        sequence = xyz_sequence_from_input(result.inputs.get(job_index, ""))
+        by_geometry: dict = {}
+        if len(sequence) == len(geometry_indices):
+            by_geometry = dict(zip(geometry_indices, sequence))
 
         by_formula: dict = {}
         if len(xyz_names) == len(distinct):
@@ -814,4 +855,9 @@ def name_molecules(result: ParseResult) -> None:
             record.molecular_formula = (
                 None if formula is None else formula + charge_suffix(record.charge)
             )
-            record.molecule = single_xyz if formula is None else by_formula.get(formula)
+            if formula is None:
+                record.molecule = single_xyz
+            elif by_geometry:
+                record.molecule = by_geometry.get(record.geometry_index)
+            else:
+                record.molecule = by_formula.get(formula)
