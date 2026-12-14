@@ -52,7 +52,10 @@ The result is a *tidy* table with one row per extracted value. All aspects of a 
 If an XML file does not contain the input, the copy of the input at the top of the output file (`<name>.out`) is used, as it is guaranteed to belong to the same run. Failing that, the input file next to the XML file is used: `<name>.inp` (or `.com`) in the same directory, where `<name>` is the base name of the XML file or a prefix of it ending before a `.`, so `calc.inp` belongs to `calc.20261119-130642-ab12.xml`. The longest matching name wins.
 
 Several molecules or basis sets in a single calculation are supported: the context is tracked per job step, and several `geometry=` entries in
-the input are assigned to the geometries in the order they occur.
+the input are assigned to the geometries in the order they occur. A geometry is a run of job steps with the same coordinates, so molecules with
+the same formula (e.g. a singlet and a triplet geometry of one molecule) get their own names. The same file named several times in a row counts
+once. If the number of `geometry=` files does not match the number of geometries in the XML file, the files are assigned to the distinct
+molecular formulas instead (if their numbers match), otherwise `molecule` stays empty.
 
 ## Charges
 
